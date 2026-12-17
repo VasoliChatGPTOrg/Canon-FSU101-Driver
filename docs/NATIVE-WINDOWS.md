@@ -102,3 +102,8 @@ The optical fixture covers acquisition, calibration reuse, canceled or interrupt
 ### Compare glass coordinates with a ruler
 
 Extract **FSU101-Windows-scan-test** from the same workflow run. Close scanning applications. Place a tape measure along the long axis and optionally another across the glass, markings against the glass. Keep them stationary. Run **Test-FSU101-Geometry.cmd** from the extracted directory to use its own worker without installing it. The script requests the full length, including the region beyond A4. It writes a timestamped ZIP beside the script with a geometry report, available scanner logs and the scanned images. Review those images before sharing. It does not upload files. The full gray and inset gray scans should align after adding 59 pixels on each axis to the inset coordinates.
+
+
+### Compare the Scan button with physical START
+
+Run **Test-FSU101-Buttons.cmd** from the extracted Windows scan-test artifact. In the application where the issue occurs, open the Canon TWAIN dialog, set the crop and take one preview. Clear **Wait for scanner START**. The first pass starts with the dialog's **Scan** button and the second with the scanner's **START** button. Keep the settings and sheet fixed. After each scan choose **Image… → Copy entire image** in the Canon dialog and return to the script. If the host closes the dialog after accepting a page, use a host or scan mode that keeps it open for multiple pages. The test packages the two BMPs, TWAIN request geometry and diagnostic logs in a local ZIP.
