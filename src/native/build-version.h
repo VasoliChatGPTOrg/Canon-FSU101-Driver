@@ -1,0 +1,7 @@
+#pragma once
+#ifndef FSU_BUILD_NUMBER
+#define FSU_BUILD_NUMBER 0
+#endif
+#define FSU_STRING_INNER(n) #n
+#define FSU_STRING(n) FSU_STRING_INNER(n)
+#define FSU_NATIVE_VERSION "0.3." FSU_STRING(FSU_BUILD_NUMBER)

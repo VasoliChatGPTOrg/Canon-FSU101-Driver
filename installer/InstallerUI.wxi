@@ -1,0 +1,37 @@
+<Include xmlns="http://wixtoolset.org/schemas/v4/wxs">
+    <UI Id="FsuInstaller">
+      <TextStyle Id="FsuFont" FaceName="Segoe UI" Size="9" />
+      <TextStyle Id="FsuTitleFont" FaceName="Segoe UI" Size="13" Bold="yes" />
+      <Property Id="DefaultUIFont" Value="FsuFont" />
+      <Dialog Id="FsuWelcome" Width="340" Height="185" Title="[ProductName] Setup">
+        <Control Id="Title" Type="Text" X="18" Y="16" Width="302" Height="24" Text="{\FsuTitleFont}[ProductName]" />
+        <Control Id="Summary" Type="Text" X="18" Y="51" Width="302" Height="68"
+                 Text="[FSUWELCOME]" />
+        <Control Id="Install" Type="PushButton" X="187" Y="150" Width="62" Height="22" Default="yes" Text="Install">
+          <Publish Event="EndDialog" Value="Return" />
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="260" Y="150" Width="62" Height="22" Cancel="yes" Text="Cancel">
+          <Publish Event="EndDialog" Value="Exit" />
+        </Control>
+      </Dialog>
+      <Dialog Id="FsuProgress" Width="340" Height="120" Title="[ProductName] Setup" Modeless="yes">
+        <Control Id="Status" Type="Text" X="18" Y="34" Width="302" Height="22" TabSkip="no" Text="Windows Installer is applying the requested changes." />
+        <Control Id="Progress" Type="ProgressBar" X="18" Y="67" Width="302" Height="16">
+          <Subscribe Event="SetProgress" Attribute="Progress" />
+        </Control>
+      </Dialog>
+      <Dialog Id="FsuComplete" Width="340" Height="166" Title="[ProductName] Setup">
+        <Control Id="Title" Type="Text" X="18" Y="16" Width="302" Height="24" Text="{\FsuTitleFont}Installation complete" />
+        <Control Id="Summary" Type="Text" X="18" Y="51" Width="302" Height="64"
+                 Text="[FSUCOMPLETE]" />
+        <Control Id="Finish" Type="PushButton" X="260" Y="130" Width="62" Height="22" Default="yes" Cancel="yes" Text="Finish">
+          <Publish Event="EndDialog" Value="Return" />
+        </Control>
+      </Dialog>
+      <InstallUISequence>
+        <Show Dialog="FsuWelcome" Before="FsuProgress" Condition="NOT Installed" />
+        <Show Dialog="FsuProgress" Before="ExecuteAction" />
+        <Show Dialog="FsuComplete" OnExit="success" Condition="NOT Installed" />
+      </InstallUISequence>
+    </UI>
+</Include>

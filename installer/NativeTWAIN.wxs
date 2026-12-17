@@ -1,0 +1,34 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="FSU101 Native TWAIN" Manufacturer="FSU101 Community Driver"
+           Version="0.3.$(var.BuildNumber)" UpgradeCode="92A103C3-6A11-4455-88D6-CDBE7906DF1A"
+           Scope="perMachine" InstallerVersion="500">
+    <MediaTemplate EmbedCab="yes" />
+    <MajorUpgrade DowngradeErrorMessage="A newer FSU101 Native TWAIN is installed." Schedule="afterInstallInitialize" />
+    <StandardDirectory Id="WindowsFolder">
+      <Directory Id="Twain64" Name="twain_64">
+        <Directory Id="Native64" Name="FSU101Native">
+          <Component Id="Source64" Guid="8F14C8E0-C531-4D38-9359-C232273489E0" Bitness="always64">
+            <File Id="Ds64" Name="FSU101Native.ds" Source="$(var.PayloadDir)\fsu101-x86_64.ds" KeyPath="yes" />
+          </Component>
+          <Component Id="NativeWorker" Guid="D40D95AB-BD15-456B-A091-6A633A12D98D" Bitness="always64">
+            <File Id="EventReport" Name="Check-FSU101-Windows-events.ps1" Source="scripts/Check-FSU101-Windows-events.ps1" />
+            <File Id="Scan" Name="fsu101-scan.exe" Source="$(var.PayloadDir)\fsu101-scan.exe" KeyPath="yes" />
+          </Component>
+        </Directory>
+      </Directory>
+      <Directory Id="Twain32" Name="twain_32">
+        <Directory Id="Native32" Name="FSU101Native">
+          <Component Id="Source32" Guid="9EC9F73B-DE08-4546-A8F4-1EEB4F0A0AF6" Bitness="always64">
+            <File Id="Ds32" Name="FSU101Native.ds" Source="$(var.PayloadDir)\fsu101-i686.ds" KeyPath="yes" />
+          </Component>
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+    <Feature Id="Native" Title="FSU101 Native TWAIN">
+      <ComponentRef Id="Source64" /><ComponentRef Id="Source32" /><ComponentRef Id="NativeWorker" />
+    </Feature>
+    <Property Id="FSUWELCOME" Value="Install version 0.3.$(var.BuildNumber) of the native USB acquisition engine and the 32-bit and 64-bit TWAIN sources for the Canon Flatbed Scanner Unit 101." />
+    <Property Id="FSUCOMPLETE" Value="Close and reopen your scanning application. Choose TWAIN and select Canon FSU101 Native." />
+    <?include InstallerUI.wxi?>
+  </Package>
+</Wix>

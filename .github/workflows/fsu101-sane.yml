@@ -1,0 +1,74 @@
+name: FSU101 SANE for Linux and macOS
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: &sane-paths
+      - src/native/**
+      - src/common/protocol.h
+      - src/worker/image-processing.*
+      - src/worker/document-processing.h
+      - src/sane/**
+      - tests/optical-fixture.h
+      - tests/sane*
+      - scripts/*-sane.sh
+      - installer/fsu101-macos.command
+      - docs/SANE.md
+      - .github/workflows/fsu101-sane.yml
+  pull_request:
+    paths: *sane-paths
+permissions:
+  contents: read
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libsane-dev libusb-1.0-0-dev sane-utils pkg-config
+      - if: runner.os == 'macOS' && runner.arch == 'ARM64'
+        run: brew install sane-backends libusb pkgconf
+      - if: runner.os == 'macOS' && runner.arch == 'X64'
+        name: Install the SANE loader and scanimage for Intel
+        run: |
+          HOMEBREW_NO_AUTO_UPDATE=1 brew install libusb pkgconf
+          prefix="$RUNNER_TEMP/sane"
+          bash scripts/minimal-sane.sh "$prefix"
+          echo "$prefix/bin" >> "$GITHUB_PATH"
+          echo "PKG_CONFIG_PATH=$prefix/lib/pkgconfig:${PKG_CONFIG_PATH:-}" >> "$GITHUB_ENV"
+      - run: bash scripts/build-sane.sh
+      - run: python3 tests/sane.py
+      - run: FSU_BUILD_SEQUENCE=$((4 + GITHUB_RUN_NUMBER)) bash scripts/package-sane.sh
+      - name: Verify the installed module
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd build/sane/dist
+          if [[ $RUNNER_OS == Linux ]]; then
+            sudo dpkg -i ./*.deb
+          else
+            tar xzf ./*.tar.gz
+            bash fsu101-macos.command
+          fi
+          SANE_DEBUG_DLL=5 scanimage -L >list.log 2>&1 || true
+          grep 'fsu101.*version 1.0.1' list.log || { cat list.log; exit 1; }
+          if [[ $RUNNER_OS == Linux ]]; then
+            sudo dpkg --purge libsane-fsu101
+          else
+            bash fsu101-macos.command remove
+          fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: FSU101-SANE-${{ runner.os }}-${{ runner.arch }}
+          path: |
+            build/sane/dist/*.deb
+            build/sane/dist/*.tar.gz
+            build/sane/dist/SANE.md
+            build/sane/dist/minimal-sane.sh
+          if-no-files-found: error

@@ -1,0 +1,35 @@
+#include <winver.h>
+#include "build-version.h"
+
+1 VERSIONINFO
+ FILEVERSION 0,3,FSU_BUILD_NUMBER,0
+ PRODUCTVERSION 0,3,FSU_BUILD_NUMBER,0
+ FILEFLAGSMASK VS_FFI_FILEFLAGSMASK
+ FILEFLAGS 0
+ FILEOS VOS_NT_WINDOWS32
+#ifdef FSU_WORKER
+ FILETYPE VFT_APP
+#else
+ FILETYPE VFT_DLL
+#endif
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904b0"
+        BEGIN
+            VALUE "CompanyName", "FSU101 Community Driver"
+#ifdef FSU_WORKER
+            VALUE "FileDescription", "FSU101 native USB acquisition"
+#else
+            VALUE "FileDescription", "FSU101 native TWAIN data source"
+#endif
+            VALUE "FileVersion", FSU_NATIVE_VERSION
+            VALUE "ProductName", "FSU101 Native TWAIN"
+            VALUE "ProductVersion", FSU_NATIVE_VERSION
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
+END

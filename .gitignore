@@ -1,0 +1,13 @@
+*.o
+*.obj
+*.exe
+*.dll
+*.ds
+*.so
+*.part
+*.tiff
+*.tif
+build/
+__pycache__/
+out/
+CanonScans-*/

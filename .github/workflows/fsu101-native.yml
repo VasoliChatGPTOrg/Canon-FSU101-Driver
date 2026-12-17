@@ -1,0 +1,212 @@
+name: Windows TWAIN
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore:
+      - src/sane/**
+      - tests/sane*
+      - scripts/*-sane.sh
+      - installer/fsu101-macos.command
+      - docs/SANE.md
+      - .github/workflows/fsu101-sane.yml
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install Windows cross compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends g++-mingw-w64-x86-64-posix
+      - name: Build x64 USB diagnostic
+        run: |
+          x86_64-w64-mingw32-gcc-posix -std=c11 -O2 -Wall -Wextra -Werror -c src/native/calibration.c -o calibration.o
+          x86_64-w64-mingw32-gcc-posix -std=c11 -O2 -Wall -Wextra -Werror -c src/native/pixels.c -o pixels.o
+          x86_64-w64-mingw32-g++-posix -std=c++20 -O2 -Wall -Wextra -Werror -static \
+            -municode src/native/probe.cpp src/native/usbscan.cpp src/native/reflective.cpp calibration.o pixels.o -lsetupapi -o fsu101-usb-check.exe
+      - name: Test calibration and generate optical fixture
+        run: |
+          gcc -std=c11 -O2 -Wall -Wextra -Werror tests/native-calibration.c src/native/calibration.c src/native/pixels.c -o calibration-test
+          ./calibration-test
+          x86_64-w64-mingw32-gcc-posix -std=c11 -O2 -Wall -Wextra -Werror -static \
+            tests/native-calibration.c calibration.o pixels.o -o calibration-test.exe
+          python3 -c 'from pathlib import Path; row = bytes([240]) * 5400; side = row[:5200] + bytes(60) + row[5260:]; Path("reference-edge.raw").write_bytes(row * 100 + side * 40 + row * 30 + bytes(54000) + row * 170)'
+      - name: Verify image FIFO framing and partial transfers
+        run: |
+          g++ -std=c++20 -O2 -Wall -Wextra -Werror tests/native-fifo.cpp -o native-fifo-test
+          ./native-fifo-test
+      - name: Compare generated profile with physical USB fingerprints
+        run: |
+          g++ -std=c++20 -O2 -Wall -Wextra -Werror tests/native-hardware.cpp -o hardware-test
+          mkdir hardware-tables
+          ./hardware-test hardware-tables
+          (cd hardware-tables && sha256sum -c ../tests/{gray300,mode}-tables.sha256)
+          x86_64-w64-mingw32-g++-posix -std=c++20 -O2 -Wall -Wextra -Werror -static tests/native-hardware.cpp -o hardware-test.exe
+      - uses: actions/upload-artifact@v7
+        with:
+          name: native-usb-build
+          path: |
+            fsu101-usb-check.exe
+            calibration-test.exe
+            hardware-test.exe
+            tests/gray300-tables.sha256
+            reference-edge.raw
+          if-no-files-found: error
+  check:
+    needs: build
+    runs-on: windows-2025
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: native-usb-build
+      - name: Compare Windows calibration results with reference fingerprints
+        run: .\calibration-test.exe
+      - name: Verify native Windows physical table fingerprints and readout cases
+        shell: pwsh
+        run: |
+          $dir = New-Item -ItemType Directory physical-tables
+          & .\hardware-test.exe $dir.FullName
+          if ($LASTEXITCODE) { throw 'Native transfer test failed' }
+          foreach ($line in Get-Content tests/gray300-tables.sha256) {
+            $expected, $name = $line -split '  ', 2
+            if ((Get-FileHash (Join-Path $dir $name)).Hash -ne $expected) { throw "Table mismatch for $name" }
+          }
+      - name: Check optical calibration on Windows
+        shell: pwsh
+        run: |
+          $mark = & .\fsu101-usb-check.exe --find-edge reference-edge.raw
+          if ($LASTEXITCODE -ne 0 -or $mark -ne 'Optical mark x=87 y=169 threshold=55') {
+            throw "Unexpected optical mark result '$mark'."
+          }
+      - name: Check unplugged device
+        shell: pwsh
+        run: |
+          $lines = & .\fsu101-usb-check.exe 2>&1
+          $lines | Write-Host
+          if ($LASTEXITCODE -ne 2 -or "$lines" -notmatch 'No FSU101 imaging interface') {
+            throw 'The USB probe did not report the missing FSU101 correctly.'
+          }
+          exit 0
+      - uses: actions/upload-artifact@v7
+        with:
+          name: FSU101-native-USB-check
+          path: |
+            fsu101-usb-check.exe
+            reference-edge.raw
+          if-no-files-found: error
+  native-twain:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends g++-mingw-w64-i686-posix g++-mingw-w64-x86-64-posix
+          FSU_BUILD_SEQUENCE=$((24 + GITHUB_RUN_NUMBER)) bash scripts/build-native-twain.sh
+          bash tests/native-acquisition.sh
+          cc -std=c11 -O2 -Wall -Wextra -Werror tests/image-options.c src/worker/image-processing.c -o image-options
+          ./image-options
+      - name: Package the standalone hardware acceptance test
+        run: cp scripts/{Test-FSU101.cmd,Test-FSU101-Geometry.cmd,Test-FSU101-Geometry.ps1,Check-FSU101-Windows-events.ps1} build/native-twain/
+      - uses: actions/upload-artifact@v7
+        with:
+          name: FSU101-Windows-scan-test
+          path: |
+            build/native-twain/fsu101-scan.exe
+            build/native-twain/Test-FSU101.cmd
+            build/native-twain/Test-FSU101-Geometry.*
+            build/native-twain/Check-FSU101-Windows-events.ps1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: native-twain-build
+          path: |
+            build/native-twain/*.exe
+            build/native-twain/*.ds
+  native-msi:
+    needs: [native-twain, check]
+    timeout-minutes: 12
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v8
+        with:
+          name: native-twain-build
+          path: payload
+      - name: Check two-minute standby and wake on Windows using the optical fixture
+        run: python tests/worker-standby.py payload/optical-test-worker.exe
+      - name: Build and verify native Windows Installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $toolsDir = Join-Path $env:RUNNER_TEMP wix-native
+          dotnet tool install wix --version 5.0.2 --tool-path $toolsDir
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $buildNumber = 24 + [int]$env:GITHUB_RUN_NUMBER
+          $version = "0.3.$buildNumber"
+          $package = Join-Path $PWD "FSU101-Native-TWAIN-$version-x64.msi"
+          & "$toolsDir/wix.exe" build installer/NativeTWAIN.wxs -I installer -arch x64 -d "PayloadDir=$PWD/payload" -d "BuildNumber=$buildNumber" -o $package
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $src64 = "$env:SystemRoot/twain_64/FSU101Native/FSU101Native.ds"
+          $src32 = "$env:SystemRoot/twain_32/FSU101Native/FSU101Native.ds"
+          $worker = "$env:SystemRoot/twain_64/FSU101Native/fsu101-scan.exe"
+          function Msi([string]$action, [string]$msiPath) {
+            $log = Join-Path $env:RUNNER_TEMP "$([IO.Path]::GetFileNameWithoutExtension($msiPath))-$($action.Substring(1)).log"
+            $p = Start-Process msiexec -ArgumentList "$action `"$msiPath`" /qn /norestart /l*v `"$log`"" -Wait -PassThru
+            if ($p.ExitCode) { Get-Content $log -Tail 80; throw "MSI returned $($p.ExitCode)" }
+          }
+          Invoke-WebRequest https://github.com/twain/twain-dsm/releases/download/v2.5.1/dsm_020501.zip -OutFile dsm.zip
+          if ((Get-FileHash dsm.zip).Hash -ne '6d5b520e0d4d524a195aa6ed749edb09d7118eed96c7defb4952bfcdb1590cee') { throw 'DSM checksum mismatch' }
+          Expand-Archive dsm.zip dsm
+          $eventReport = "$env:SystemRoot/twain_64/FSU101Native/Check-FSU101-Windows-events.ps1"
+          # Previous packages shipped the same component GUIDs with unversioned PE files.
+          $oldPayload = New-Item -ItemType Directory "$env:RUNNER_TEMP/old-payload"
+          Copy-Item payload/smoke-x86_64.exe "$oldPayload/fsu101-scan.exe"
+          Copy-Item payload/smoke-x86_64.exe "$oldPayload/fsu101-x86_64.ds"
+          Copy-Item payload/smoke-i686.exe "$oldPayload/fsu101-i686.ds"
+          $oldPackage = Join-Path $env:RUNNER_TEMP FSU101-upgrade-baseline.msi
+          & "$toolsDir/wix.exe" build installer/NativeTWAIN.wxs -I installer -arch x64 -d "PayloadDir=$oldPayload" -d "BuildNumber=0" -o $oldPackage
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Msi /i $oldPackage
+          if ((Get-FileHash $worker).Hash -ne (Get-FileHash "$oldPayload/fsu101-scan.exe").Hash) { throw 'Upgrade baseline missing' }
+          Msi /i $package
+          try {
+            foreach ($pair in @(@($worker,'fsu101-scan.exe'), @($src64,'fsu101-x86_64.ds'), @($src32,'fsu101-i686.ds'))) {
+              $installed = Get-Item $pair[0]
+              if ($installed.VersionInfo.ProductVersion -ne $version -or
+                  (Get-FileHash $installed.FullName).Hash -ne (Get-FileHash "payload/$($pair[1])").Hash) {
+                throw "Upgrade left unexpected files at $installed"
+              }
+            }
+            if ((& $worker --version) -ne "FSU101 Native TWAIN $version") { throw 'Wrong active worker version' }
+            & $eventReport
+            & ./payload/dsm-x86_64.exe "$PWD/dsm/dsm_020501/windows/64/TWAINDSM.dll"
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            & ./payload/dsm-i686.exe "$PWD/dsm/dsm_020501/windows/32/TWAINDSM.dll"
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            & ./payload/smoke-x86_64.exe $src64 --identify-only
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            & ./payload/smoke-i686.exe $src32 --identify-only
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            & $worker --test-scan
+            if ($LASTEXITCODE -ne 2) { throw "Unexpected scan result without hardware: $LASTEXITCODE" }
+            $usbLog = Get-Content "$env:LOCALAPPDATA/FSU101-last-scan.log" -Raw
+            if (!$usbLog.Contains("FSU101 Native TWAIN $version  standalone scan test") -or
+                !$usbLog.Contains('Open USB (Windows error, process ID): 1168,')) { throw "Missing fresh USB-open failure: $usbLog" }
+            & ./tests/naps2-scan.ps1 -Worker $worker -Fixture "$PWD/payload/optical-test-worker.exe"
+            $twainLog = Get-Content "$env:LOCALAPPDATA/FSU101-last-twain.log" -Raw
+            if (!$twainLog.Contains("FSU101 Native TWAIN $version  TWAIN source") -or
+                !$twainLog.Contains('Application accepted page (width, height): 2550, 3300')) { throw "Missing TWAIN delivery: $twainLog" }
+          } finally { Msi /x $package }
+          foreach ($path in @($src32,$src64,$worker,$eventReport)) {
+            if (Test-Path $path) { throw "MSI did not remove $path" }
+          }
+          exit 0
+      - uses: actions/upload-artifact@v7
+        with:
+          name: FSU101-Native-TWAIN-Windows
+          path: FSU101-Native-TWAIN-*-x64.msi
+          if-no-files-found: error
