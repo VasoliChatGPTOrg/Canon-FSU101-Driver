@@ -218,12 +218,16 @@ public:
         }
         idle();
     }
-    FsuEdge reference_mark() {
+    FsuEdge reference_mark(bool reuse_parked_home) {
         progress("carriage lock and home sensors");
         regs(reflective::sensor_reference);
         frontend_base(true);
         write({0xb800,0xbe07,0xa644});
-        if (!(read(0x41)&8)) {
+        const auto status=read(0x41);
+        // Warm monochrome scans have already returned to Home in this
+        // session. Require live Home, power and idle before reusing it.
+        const bool verified_home=reuse_parked_home && (status&0x89)==0x88;
+        if (!(status&8)) {
             progress("recovering initial home position");
             // A previous interrupted scan may have left the head off the switch.
             // The measured reverse seek stops at the home sensor. Verify idle
@@ -232,14 +236,18 @@ public:
             set(0x0d,5); regs(reflective::seek_home);
             strobe(); wait_home_sensor(true,7000);
         }
-        progress("leaving home for lock check");
-        ramp(Ramp300::edge_travel,0xc000);
-        regs(reflective::travel_out);
-        strobe(); wait_home_sensor(false);
-        progress("return from lock check");
-        set(0xa6,0x44); ramp(Ramp300::edge_travel,0xc000);
-        regs(reflective::seek_home);
-        strobe(); wait_home_sensor(true);
+        if (verified_home) {
+            progress("Warm scan: home verified without lock travel");
+        } else {
+            progress("leaving home for lock check");
+            ramp(Ramp300::edge_travel,0xc000);
+            regs(reflective::travel_out);
+            strobe(); wait_home_sensor(false);
+            progress("return from lock check");
+            set(0xa6,0x44); ramp(Ramp300::edge_travel,0xc000);
+            regs(reflective::seek_home);
+            strobe(); wait_home_sensor(true);
+        }
         progress("optical reference");
         lamp(true);
         banks(Ramp300::edge_acquisition,Ramp300::edge_return,0x45);
@@ -319,9 +327,9 @@ public:
         }
         return levels;
     }
-    FsuEdge prepare_strip() {
+    FsuEdge prepare_strip(bool reuse_parked_home=false) {
         start_controller();
-        auto edge=reference_mark();
+        auto edge=reference_mark(reuse_parked_home);
         position_strip(edge);
         regs(reflective::sensor_gray); regs(mode.sensor); frontend_base(!gray300());
         for (unsigned r=5;r<8;++r) frontend(r,64);
@@ -405,7 +413,7 @@ public:
             // A warm 300 dpi grayscale pass from auto-home was 47 rows
             // late on a physical unit. Use the same optical reference and
             // strip approach as a cold pass. Reuse shading only at its origin.
-            const auto edge=prepare_strip();
+            const auto edge=prepare_strip(gray300() && !open_cover_mode && cal.valid);
             if (first_page_pixel(edge)!=cal.first_pixel) {
                 cal.valid=false;
                 calibrate(cal,edge);

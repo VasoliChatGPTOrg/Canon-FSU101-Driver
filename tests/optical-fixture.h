@@ -10,7 +10,7 @@ class OpticalFixture : public fsu101::ReflectiveUsb {
 public:
     std::array<std::uint8_t,256> regs{};
     std::atomic_bool cancel{false};
-    unsigned strobes=0, pages=0, dark=0, optical=0, stop=0, blocks=0, position=0;
+    unsigned strobes=0, lock_travels=0, pages=0, dark=0, optical=0, stop=0, blocks=0, position=0;
     bool miss_mark=false, jam=false, stale_counter=false, broken_cover=false, interrupt=false, disconnected=false;
     std::uint64_t clock=1000;
     unsigned dpi=300, channels=1, rows=3301, lines=0, history_reads=0;
@@ -36,6 +36,8 @@ public:
                 if (r==0x0d && v==0x10) ++stop;
                 if (r==0x0f) {
                     ++strobes;
+                    if (regs[2]==0x38 && regs[0x0d]==5 && regs[0x3e]==1 && regs[0x3f]==0xd4)
+                        ++lock_travels;
                     if (regs[2]&0x10) {
                         if (regs[1]&1) regs[0x41]&=~8;
                         else if (regs[2]&4) regs[0x41]|=8;

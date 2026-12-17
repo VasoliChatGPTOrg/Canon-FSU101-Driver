@@ -29,14 +29,14 @@ int main() {
     auto run=[&]() { return fsu101::scan_reflective(io,cal,100,io.cancel,page); };
     auto first=run(); if(first.error) std::fprintf(stderr,"%s: %u\n",first.stage,first.error);
     assert(!first.error && cal.valid && page.size()==2550*3301 && io.dark==1 && io.optical==1);
-    assert(page[0]>215 && page[2549]<33 && cal.first_pixel==137);
-    assert(!run().error && io.optical==2 && io.dark==1 && io.pages==2);
+    assert(page[0]>215 && page[2549]<33 && cal.first_pixel==137 && io.lock_travels==1);
+    assert(!run().error && io.optical==2 && io.dark==1 && io.pages==2 && io.lock_travels==1);
     io.regs[0x41]&=~0x80;
-    assert(!run().error && io.optical==3 && io.dark==2);
+    assert(!run().error && io.optical==3 && io.dark==2 && io.lock_travels==2);
     io.regs[0x41]&=~8;
-    assert(!run().error && io.optical==4 && io.dark==3);
+    assert(!run().error && io.optical==4 && io.dark==3 && io.lock_travels==3);
     io.clock+=120001;
-    assert(!run().error && io.optical==5 && io.dark==4 && io.pages==5);
+    assert(!run().error && io.optical==5 && io.dark==4 && io.pages==5 && io.lock_travels==4);
     io.interrupt=true; assert(run().error==1223 && !cal.valid && page.empty() && io.stop==1);
     {
         Device warm;
