@@ -38,3 +38,10 @@ A hardware test with driver 0.3.30 scanned the same 76.2 × 76.2 mm rectangle tw
 Windows TWAIN automatically uses the verified 1,242-row pass for closed-lid 300 dpi grayscale crops whose lower edge is within about 100 mm from the top and whose right edge fits inside the Letter-width sensor window. SANE and other Windows modes retain the standard lengths. Preview still reads the full glass so the user can choose any crop. Longer intermediate passes remain available only in the diagnostic.
 
 At this test rectangle, the matching preview selection and RGB scan differed by about one 300 dpi pixel horizontally and less vertically. The registered mono preview differed by less than one pixel. A visible jump in a particular application or at a different resolution still requires a comparison using that application's crop and settings.
+
+
+## Consecutive 300 dpi grayscale scans
+
+In a physical TWAIN test the first 300 dpi grayscale crop took 7.06 s after the color preview. The next crop took 3.63 s and used the same frame, mode, flags and transfer mechanism. Its image features were 46.6 rows lower (3.95 mm) while the X displacement was near zero. The first scan performed optical calibration and traversed the white strip. The second used the cached shading and went directly from the home switch to page acquisition.
+
+Repeated passes at 300 optical dpi now reacquire the optical reference and use the same white-strip approach as the first page. When the CCD start column agrees, they reuse cached gains and shading data. A changed start column requires new shading calibration. Simulator tests cover the extra pass, cached shading and a missing reference before page acquisition. The fixed sequence still needs a physical comparison.

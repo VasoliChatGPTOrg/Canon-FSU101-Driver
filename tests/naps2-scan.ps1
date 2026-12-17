@@ -34,8 +34,11 @@ try {
     $comparison = New-Item -ItemType Directory (Join-Path $dir button-comparison)
     & ./payload/fsu101-button-compare.exe "$env:SystemRoot/twain_64/FSU101Native/FSU101Native.ds" $comparison.FullName '40.0' '110.0' '80.0' '60.0' 300 Gray
     if ($LASTEXITCODE) { throw "Interactive button comparison failed ($LASTEXITCODE)" }
-    if ((Get-FileHash "$comparison/01-click.bmp").Hash -ne (Get-FileHash "$comparison/02-start.bmp").Hash) {
-        throw 'The simulated on-screen and physical buttons delivered different crops'
+    $hash = (Get-FileHash "$comparison/01-click.bmp").Hash
+    foreach ($name in @('02-start.bmp', '03-click-warm.bmp')) {
+        if ((Get-FileHash "$comparison/$name").Hash -ne $hash) {
+            throw "The simulated button comparison delivered different pixels in $name"
+        }
     }
     $trace = Get-Content "$env:LOCALAPPDATA/FSU101-last-twain.log" -Raw
     foreach ($trigger in @('0, 0', '1, 0')) {

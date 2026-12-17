@@ -30,14 +30,22 @@ int main() {
     auto first=run(); if(first.error) std::fprintf(stderr,"%s: %u\n",first.stage,first.error);
     assert(!first.error && cal.valid && page.size()==2550*3301 && io.dark==1 && io.optical==1);
     assert(page[0]>215 && page[2549]<33 && cal.first_pixel==137);
-    assert(!run().error && io.optical==1 && io.pages==2);
+    assert(!run().error && io.optical==2 && io.dark==1 && io.pages==2);
     io.regs[0x41]&=~0x80;
-    assert(!run().error && io.optical==2);
+    assert(!run().error && io.optical==3 && io.dark==2);
     io.regs[0x41]&=~8;
-    assert(!run().error && io.optical==3);
+    assert(!run().error && io.optical==4 && io.dark==3);
     io.clock+=120001;
-    assert(!run().error && io.optical==4 && io.pages==5);
+    assert(!run().error && io.optical==5 && io.dark==4 && io.pages==5);
     io.interrupt=true; assert(run().error==1223 && !cal.valid && page.empty() && io.stop==1);
+    {
+        Device warm;
+        fsu101::ReflectiveCalibration fresh;
+        auto scan=[&]() {return fsu101::scan_reflective(warm,fresh,100,warm.cancel,page);};
+        assert(!scan().error && warm.pages==1);
+        warm.miss_mark=true;
+        assert(scan().error==13 && !fresh.valid && page.empty() && warm.pages==1 && warm.stop==1);
+    }
     for (int scenario=0;scenario<6;++scenario) {
         Device bad;
         bad.broken_cover=scenario==0;bad.miss_mark=scenario==1;bad.stale_counter=scenario==2;

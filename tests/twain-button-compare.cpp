@@ -170,6 +170,11 @@ try {
     wait_for([] {return notification==MSG_XFERREADY;},180000,"The physical START pass did not complete.");
     KillTimer(window,button_control);
     accepted_page(session,output+L"02-start.bmp");
+
+    SendDlgItemMessageW(window,switch_view,BM_CLICK,0,0);
+    SendDlgItemMessageW(window,scan_button,BM_CLICK,0,0);
+    wait_for([] {return notification==MSG_XFERREADY;},120000,"The repeated on-screen Scan pass did not complete.");
+    accepted_page(session,output+L"03-click-warm.bmp");
     return 0;
 } catch (const std::exception& error) {
     std::fprintf(stderr,"%s\n",error.what());

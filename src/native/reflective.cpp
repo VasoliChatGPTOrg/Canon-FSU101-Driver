@@ -327,14 +327,17 @@ public:
         for (unsigned r=5;r<8;++r) frontend(r,64);
         return edge;
     }
-    void calibrate(ReflectiveCalibration& cal) {
-        const auto edge=prepare_strip();
-        if (mode.dpi==1200) cal.first_pixel=26+2*edge.x;
-        else if (gray300()) cal.first_pixel=42+edge.x/2;
-        else if (mode.dpi==600 && mode.channels==3) cal.first_pixel=28+edge.x;
-        else cal.first_pixel=29+edge.x/2;
+    unsigned first_page_pixel(const FsuEdge& edge) const {
+        unsigned first;
+        if (mode.dpi==1200) first=26+2*edge.x;
+        else if (gray300()) first=42+edge.x/2;
+        else if (mode.dpi==600 && mode.channels==3) first=28+edge.x;
+        else first=29+edge.x/2;
         const unsigned letter_width=17*mode.dpi/2;
-        cal.first_pixel-=(page_width-letter_width)/mode.sample_scale;
+        return first-(page_width-letter_width)/mode.sample_scale;
+    }
+    void calibrate(ReflectiveCalibration& cal,const FsuEdge& edge) {
+        cal.first_pixel=first_page_pixel(edge);
         if (cal.first_pixel<mode.strip_start) throw bad_data;
         const auto offset=(cal.first_pixel-mode.strip_start)*mode.sample_scale;
         if (offset+page_width>sensor_width) throw bad_data;
@@ -396,15 +399,22 @@ public:
         usb.measurement("RGB page counter (reached, target)",reached,target);
         if (reached+8<target || reached>target+8) throw not_ready;
     }
-    void read_page(const ReflectiveCalibration& cal,std::vector<std::uint8_t>& pixels,unsigned page_rows,
+    void read_page(ReflectiveCalibration& cal,std::vector<std::uint8_t>& pixels,unsigned page_rows,
                    bool illuminated,bool subtract_reference) {
-        if (rgb300() && !strip_ready) {
-            // A warm page or the illuminated half of an ambient pair follows
-            // auto-home. Re-establish the counter baseline with the same gains
-            // and flat-field calibration, never using a return-home count.
-            prepare_strip();
-            for (unsigned c=0;c<3;++c) frontend(2+c,cal.gains[c]);
-            strip(true,true);
+        if (mode.dpi==300 && !strip_ready) {
+            // A warm 300 dpi grayscale pass from auto-home was 47 rows
+            // late on a physical unit. Use the same optical reference and
+            // strip approach as a cold pass. Reuse shading only at its origin.
+            const auto edge=prepare_strip();
+            if (first_page_pixel(edge)!=cal.first_pixel) {
+                cal.valid=false;
+                calibrate(cal,edge);
+                cal.acquired=usb.now_ms();
+                cal.valid=true;
+            } else {
+                for (unsigned c=0;c<3;++c) frontend(2+c,cal.gains[gray300() ? 0 : c]);
+                strip(true,true);
+            }
         }
         strip_ready=false;
         progress("page positioning");
@@ -566,7 +576,7 @@ ScanFault scan_reflective(ReflectiveUsb& usb, ReflectiveCalibration& cal,unsigne
         }
         if (!cal.valid || cal.dark.size()!=width*channels || cal.dpi!=dpi || cal.channels!=channels || usb.now_ms()-cal.acquired>=idle_timeout_ms) {
             cal.valid=false;
-            capture.calibrate(cal);
+            capture.calibrate(cal,capture.prepare_strip());
             cal.acquired=usb.now_ms(); cal.valid=true;
         }
         capture.scan(cal,gamma,pixels,rows,ambient);
