@@ -3,7 +3,7 @@
 # scale against the glass. A second tape across the glass helps measure X.
 # Keep both still for all four passes. -Standalone uses the matching sibling EXE.
 param(
-    [switch]$Standalone, [switch]$Crop, [switch]$ShortTravel,
+    [switch]$Standalone, [switch]$Crop, [switch]$ShortTravel, [switch]$HomeOriginProbe,
     [ValidateSet(150,200,300,400,600,1200)][int]$Dpi = 300,
     [double]$LeftMm = 1.27, [double]$TopMm = 2.54,
     [double]$WidthMm = 76.2, [double]$HeightMm = 76.2
@@ -19,6 +19,9 @@ if ($LASTEXITCODE -ne 0 -or $version -notmatch '^FSU101 Native TWAIN 0\.3\.(\d+)
 }
 
 $hasStandardTravelSwitch = [int]$Matches[1] -ge 31
+if ($HomeOriginProbe -and (!$Standalone -or $version -ne 'FSU101 Native TWAIN 0.3.32' -or $Crop)) {
+    throw 'The Home probe requires -Standalone and the original 0.3.32 scan-test EXE, without other diagnostic modes.'
+}
 
 if (!('Fsu101Geometry' -as [type])) {
 Add-Type -TypeDefinition @'
@@ -104,37 +107,52 @@ public static class Fsu101Geometry {
 
     public static string Scan(string exe, string path, int dpi, bool color, bool preview,
                               int x, int y, int width, int height, string workerCommand) {
+        return Capture(exe, new[] { path }, dpi, color, preview, x, y, width, height, workerCommand)[0];
+    }
+
+    public static string[] ProbeHome(string exe, string first, string second) {
+        return Capture(exe, new[] { first, second }, 300, false, false, 0, 0, 10200, 1200, "--worker");
+    }
+
+    static string[] Capture(string exe, string[] paths, int dpi, bool color, bool preview,
+                            int x, int y, int width, int height, string workerCommand) {
         int mode = color ? 1 : 0, channels = color ? 3 : 1;
         int[] fields = { Magic, 1, dpi, mode, x, y, width, height,
                          preview ? 100 : 110, 128, 0, 0, preview ? 4 : 0 };
+        byte[] request = new byte[52];
+        Buffer.BlockCopy(fields, 0, request, 0, request.Length);
         var start = new ProcessStartInfo(exe, workerCommand) {
             UseShellExecute = false, CreateNoWindow = true,
             RedirectStandardInput = true, RedirectStandardOutput = true
         };
-        var clock = Stopwatch.StartNew();
-        byte[] data;
-        int w, h;
+        int inputDpi = dpi == 400 ? 600 : dpi;
+        int expectedWidth = (x + width) * inputDpi / 1200 - x * inputDpi / 1200;
+        int expectedHeight = (y + height) * inputDpi / 1200 - y * inputDpi / 1200;
+        if (dpi == 400) {
+            expectedWidth = expectedWidth * 2 / 3;
+            expectedHeight = expectedHeight * 2 / 3;
+        }
+        string[] reports = new string[paths.Length];
         using (var process = Process.Start(start)) {
             try {
                 var input = process.StandardInput.BaseStream;
-                byte[] request = new byte[52];
-                Buffer.BlockCopy(fields, 0, request, 0, request.Length);
-                input.Write(request, 0, request.Length); input.Flush();
                 var output = process.StandardOutput.BaseStream;
-                var header = ReadBlock(output, 16, clock);
-                int status = BitConverter.ToInt32(header, 4);
-                if (BitConverter.ToInt32(header, 0) != Magic || status != 0)
-                    throw new IOException("Scanner response status " + status);
-                w = BitConverter.ToInt32(header, 8); h = BitConverter.ToInt32(header, 12);
-                int inputDpi = dpi == 400 ? 600 : dpi;
-                int expectedWidth = (x + width) * inputDpi / 1200 - x * inputDpi / 1200;
-                int expectedHeight = (y + height) * inputDpi / 1200 - y * inputDpi / 1200;
-                if (dpi == 400) {
-                    expectedWidth = expectedWidth * 2 / 3;
-                    expectedHeight = expectedHeight * 2 / 3;
+                for (int i = 0; i < paths.Length; ++i) {
+                    var clock = Stopwatch.StartNew();
+                    input.Write(request, 0, request.Length);
+                    input.Flush();
+                    var header = ReadBlock(output, 16, clock);
+                    int status = BitConverter.ToInt32(header, 4);
+                    if (BitConverter.ToInt32(header, 0) != Magic || status != 0)
+                        throw new IOException("Scanner response status " + status);
+                    int w = BitConverter.ToInt32(header, 8), h = BitConverter.ToInt32(header, 12);
+                    if (w != expectedWidth || h != expectedHeight) throw new IOException("Invalid page size.");
+                    byte[] data = ReadBlock(output, checked(w * h * channels), clock);
+                    SaveBmp(paths[i], data, w, h, channels, dpi);
+                    reports[i] = String.Format(CultureInfo.InvariantCulture,
+                        "{0} x {1} px, {2} dpi, {3} ms. Requested rectangle in 1/1200 inch: x={4}, y={5}, width={6}, height={7}",
+                        w, h, dpi, clock.ElapsedMilliseconds, x, y, width, height);
                 }
-                if (w != expectedWidth || h != expectedHeight) throw new IOException("Invalid page size.");
-                data = ReadBlock(output, checked(w * h * channels), clock);
             } finally {
                 process.StandardInput.BaseStream.Close();
                 if (!process.WaitForExit(15000)) {
@@ -143,10 +161,7 @@ public static class Fsu101Geometry {
                 }
             }
         }
-        SaveBmp(path, data, w, h, channels, dpi);
-        return String.Format(CultureInfo.InvariantCulture,
-            "{0} x {1} px, {2} dpi, {3} ms. Requested rectangle in 1/1200 inch: x={4}, y={5}, width={6}, height={7}",
-            w, h, dpi, clock.ElapsedMilliseconds, x, y, width, height);
+        return reports;
     }
 }
 '@
@@ -172,11 +187,29 @@ if ($Crop) {
         throw 'Short travel requires 300 dpi, a right edge within 215.9 mm and a bottom edge within 248.92 mm.'
     }
 }
-$dir = Join-Path $PSScriptRoot ("FSU101-geometry-" + (Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
+$prefix = if ($HomeOriginProbe) { 'FSU101-home-origin' } else { 'FSU101-geometry' }
+$dir = Join-Path $PSScriptRoot ($prefix + '-' + (Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
 New-Item -ItemType Directory -Path $dir | Out-Null
 $report = Join-Path $dir 'geometry.txt'
 $log = Join-Path $env:LOCALAPPDATA 'FSU101-last-scan.log'
 $version | Set-Content -LiteralPath $report -Encoding UTF8
+if ($HomeOriginProbe) {
+    $started = [DateTime]::UtcNow
+    try {
+        Write-Host 'Scanning two leading strips. Keep the object on the glass still.'
+        $results = [Fsu101Geometry]::ProbeHome($worker, (Join-Path $dir '01-reference-start.bmp'),
+            (Join-Path $dir '02-home-start.bmp'))
+        $results | Add-Content -LiteralPath $report -Encoding UTF8
+        $results | Write-Host
+    } finally {
+        if ((Test-Path -LiteralPath $log) -and (Get-Item -LiteralPath $log).LastWriteTimeUtc -ge $started.AddSeconds(-1)) {
+            Copy-Item -LiteralPath $log -Destination (Join-Path $dir 'worker.log')
+        }
+        Compress-Archive -LiteralPath $dir -DestinationPath "$dir.zip"
+        Write-Host "Results: $dir.zip"
+    }
+    return
+}
 $fullPreview = @{ Name='01-preview'; Dpi=150; Color=$true; Preview=$true; X=0; Y=0; W=10223; H=16800 }
 if ($Crop) {
     $tests = @(
