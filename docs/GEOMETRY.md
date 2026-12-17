@@ -12,7 +12,7 @@ The glass preview displays the full bed with a selection frame. The finished-pag
 
 ## Physical travel for a cropped scan
 
-Acquisition chooses a physical scan extent based on the lower edge of the requested frame. It reads at least a Letter-length scan (279.4 mm), then chooses A4 (about 297 mm) or Legal (355.6 mm) when the lower edge exceeds the shorter extent. A 30 mm-high crop near the top can therefore still move through about 279 mm before the return. Cropping the width also leaves the sensor readout width at the supported full or Letter width. Both Windows and SANE use this acquisition plan. Cropping determines the delivered image rectangle.
+Acquisition chooses a physical scan extent based on the lower edge of the requested frame. With standard travel it reads at least a Letter-length scan (279.4 mm), then chooses A4 (about 297 mm) or Legal (355.6 mm) when the lower edge exceeds the shorter extent. A 30 mm-high crop near the top can therefore still move through about 279 mm before the return. Cropping the width also leaves the sensor readout width at the supported full or Letter width. Both Windows and SANE use this acquisition plan. Cropping determines the delivered image rectangle.
 
 Changing these lengths requires evidence that the controller decelerates and returns safely on a shorter readout. Scan profiles already have length-dependent behavior for 300 dpi grayscale at Legal size. A smaller output bitmap or an early read cutoff cannot establish the physical stop distance. The current profiles continue to use their established scan lengths.
 
@@ -26,6 +26,15 @@ To repeat the crop you used in the dialog, pass the same position, dimensions an
 .\Test-FSU101-Crop.cmd -LeftMm 10 -TopMm 20 -WidthMm 80 -HeightMm 60 -Dpi 600
 ```
 
-To include the experimental shorter acquisition, run `Test-FSU101-Crop.cmd -ShortTravel` from the same directory. It repeats the grayscale crop using the same calibrated start position and the existing 300 dpi monochrome motion profile. It changes the controller's scan-line count to about 105 mm for this crop. The scanner still starts at the page origin and the worker checks that it returns to the home sensor before delivering the image. The scan log reports the programmed line count, acquisition time and return-home stage. Actual carriage travel must be observed on the physical unit. The normal TWAIN and SANE acquisition paths retain the established lengths.
+To include the experimental shorter acquisition, run `Test-FSU101-Crop.cmd -ShortTravel` from the same directory. It repeats the grayscale crop using the same calibrated start position and the existing 300 dpi monochrome motion profile. It changes the controller's scan-line count to about 105 mm for this crop. The scanner still starts at the page origin and the worker checks that it returns to the home sensor before delivering the image. The scan log reports the programmed line count, acquisition time and return-home stage. Actual carriage travel must be observed on the physical unit. The test explicitly selects standard travel for its baseline in driver versions that also support automatic short travel.
 
 A home sensor only confirms that the carriage is parked. A cold start runs a short out-and-back lock check, reads the optical reference mark and samples the white calibration strip. Color at 300 optical dpi may also repeat a strip traverse on a warm scan to recover the page-origin counter. The log lists these steps separately from page acquisition.
+
+
+## Physical check of the 105 mm pass
+
+A hardware test with driver 0.3.30 scanned the same 76.2 × 76.2 mm rectangle twice in grayscale at 300 dpi. The ordinary pass read 3,301 rows and took 7.04 s. The 1,242-row pass took 5.43 s including calibration and returned home. Both images were 900 × 900 pixels. Comparing 84 image patches gave less than 0.03 pixel of displacement at the median, with small tonal differences from separate calibration passes.
+
+Windows TWAIN automatically uses the verified 1,242-row pass for closed-lid 300 dpi grayscale crops whose lower edge is within about 100 mm from the top and whose right edge fits inside the Letter-width sensor window. SANE and other Windows modes retain the standard lengths. Preview still reads the full glass so the user can choose any crop. Longer intermediate passes remain available only in the diagnostic.
+
+At this test rectangle, the matching preview selection and RGB scan differed by about one 300 dpi pixel horizontally and less vertically. The registered mono preview differed by less than one pixel. A visible jump in a particular application or at a different resolution still requires a comparison using that application's crop and settings.

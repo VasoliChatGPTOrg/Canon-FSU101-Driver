@@ -550,7 +550,7 @@ ScanFault scan_reflective(ReflectiveUsb& usb, ReflectiveCalibration& cal,unsigne
     pixels.clear();
     try {
         const bool short_crop=mode.dpi==300 && mode.channels==1 && !full_width && !ambient &&
-            rows>=short_min_extent/4+1 && rows<=short_max_extent/4+1;
+            rows>=verified_short_extent/4+1 && rows<=short_max_extent/4+1;
         if ((dpi!=300 && dpi!=600 && dpi!=1200) || (channels!=1 && channels!=3) || gamma<50 || gamma>300 ||
             (rows!=11*dpi+1 && rows!=3508*dpi/300 && (ambient || rows!=14*dpi+1) && !short_crop)) throw 87u;
         // The 600 dpi monochrome path returns 5,110 samples at maximum bed

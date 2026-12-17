@@ -5,10 +5,9 @@
 #include <span>
 
 namespace fsu101 {
-// First hardware trial uses the ordinary 300 dpi monochrome motion profile.
-// Keep line counts at or above A6 length and well below Letter. These
-// limits apply only to the explicit short-crop diagnostic.
-inline constexpr unsigned short_min_extent = 4964;  // about 105 mm
+// The 1242-row, 300 dpi monochrome pass returned home on the
+// physical scanner. Longer intermediate passes remain diagnostic-only.
+inline constexpr unsigned verified_short_extent = 4964; // about 105 mm
 inline constexpr unsigned short_max_extent = 12000; // 254 mm
 inline constexpr unsigned short_tail = 240;         // 5.08 mm after the crop
 

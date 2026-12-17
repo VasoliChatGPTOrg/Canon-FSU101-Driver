@@ -24,10 +24,12 @@ inline std::vector<std::uint8_t> reduce(const std::vector<std::uint8_t>& input,u
 }
 
 // Use identical sensor coverage and downsampling on USBSCAN and libusb.
+enum class CropTravel { standard, verified_short, trial_short };
+
 struct PagePlan {
     unsigned output_dpi, optical, channels, sensor_channels, raw_width, extent, rows;
     bool full_width;
-    explicit PagePlan(const FsuRequest& request, bool trial_short_crop = false) {
+    explicit PagePlan(const FsuRequest& request, CropTravel travel = CropTravel::standard) {
         output_dpi=fsu_dpi(&request);
         optical=output_dpi==1200 ? 1200 : output_dpi<=300 ? 300 : 600;
         full_width=request.x+request.width>FSU101_LETTER_WIDTH;
@@ -37,9 +39,12 @@ struct PagePlan {
         const unsigned bottom=request.y+request.height;
         extent=bottom>FSU101_A4_HEIGHT ? FSU101_BED_HEIGHT :
                               bottom>FSU101_LETTER_HEIGHT ? FSU101_A4_HEIGHT : FSU101_LETTER_HEIGHT;
-        if (trial_short_crop && output_dpi==300 && sensor_channels==1 && !full_width &&
-            !(request.flags&(FSU101_PREVIEW|FSU101_AMBIENT)) && bottom<=short_max_extent-short_tail) {
-            extent=std::max(short_min_extent,bottom+short_tail);
+        const bool eligible=output_dpi==300 && request.mode==FSU_GRAY && sensor_channels==1 && !full_width &&
+                            !(request.flags&(FSU101_PREVIEW|FSU101_AMBIENT));
+        if (eligible && travel!=CropTravel::standard && bottom<=verified_short_extent-short_tail) {
+            extent=verified_short_extent;
+        } else if (eligible && travel==CropTravel::trial_short && bottom<=short_max_extent-short_tail) {
+            extent=bottom+short_tail;
         }
         rows=extent*optical/1200+1;
     }

@@ -18,6 +18,8 @@ if ($LASTEXITCODE -ne 0 -or $version -notmatch '^FSU101 Native TWAIN 0\.3\.(\d+)
     throw 'Full-length tests require FSU101 Native 0.3.19 or later in the 0.3 series.'
 }
 
+$hasStandardTravelSwitch = [int]$Matches[1] -ge 31
+
 if (!('Fsu101Geometry' -as [type])) {
 Add-Type -TypeDefinition @'
 using System;
@@ -101,11 +103,11 @@ public static class Fsu101Geometry {
     }
 
     public static string Scan(string exe, string path, int dpi, bool color, bool preview,
-                              int x, int y, int width, int height, bool shortTravel) {
+                              int x, int y, int width, int height, string workerCommand) {
         int mode = color ? 1 : 0, channels = color ? 3 : 1;
         int[] fields = { Magic, 1, dpi, mode, x, y, width, height,
                          preview ? 100 : 110, 128, 0, 0, preview ? 4 : 0 };
-        var start = new ProcessStartInfo(exe, shortTravel ? "--worker-short-crop-trial" : "--worker") {
+        var start = new ProcessStartInfo(exe, workerCommand) {
             UseShellExecute = false, CreateNoWindow = true,
             RedirectStandardInput = true, RedirectStandardOutput = true
         };
@@ -200,8 +202,11 @@ try {
         Add-Content -LiteralPath $report -Value $name -Encoding UTF8
         $started = [DateTime]::UtcNow
         try {
+            $workerCommand = '--worker'
+            if ($test.Short) { $workerCommand = '--worker-short-crop-trial' }
+            elseif ($hasStandardTravelSwitch) { $workerCommand = '--worker-standard-travel' }
             $result = [Fsu101Geometry]::Scan($worker, (Join-Path $dir "$name.bmp"),
-                $test.Dpi, $test.Color, $test.Preview, $test.X, $test.Y, $test.W, $test.H, [bool]$test.Short)
+                $test.Dpi, $test.Color, $test.Preview, $test.X, $test.Y, $test.W, $test.H, $workerCommand)
             Add-Content -LiteralPath $report -Value $result -Encoding UTF8
             Write-Host $result
             if ($Crop -and $test.Preview) {
