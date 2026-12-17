@@ -3,12 +3,13 @@
 # scale against the glass. A second tape across the glass helps measure X.
 # Keep both still for all four passes. -Standalone uses the matching sibling EXE.
 param(
-    [switch]$Standalone, [switch]$Crop, [switch]$ShortTravel, [switch]$HomeOriginProbe,
+    [switch]$Standalone, [switch]$Crop, [switch]$ShortTravel, [switch]$HomeOriginProbe, [switch]$FullHomeOriginProbe,
     [ValidateSet(150,200,300,400,600,1200)][int]$Dpi = 300,
     [double]$LeftMm = 1.27, [double]$TopMm = 2.54,
     [double]$WidthMm = 76.2, [double]$HeightMm = 76.2
 )
 if ($ShortTravel) { $Crop = $true }
+if ($FullHomeOriginProbe) { $HomeOriginProbe = $true }
 $ErrorActionPreference = 'Stop'
 $worker = Join-Path $env:WINDIR 'twain_64/FSU101Native/fsu101-scan.exe'
 if ($Standalone) { $worker = Join-Path $PSScriptRoot 'fsu101-scan.exe' }
@@ -110,8 +111,8 @@ public static class Fsu101Geometry {
         return Capture(exe, new[] { path }, dpi, color, preview, x, y, width, height, workerCommand)[0];
     }
 
-    public static string[] ProbeHome(string exe, string first, string second) {
-        return Capture(exe, new[] { first, second }, 300, false, false, 0, 0, 10200, 1200, "--worker");
+    public static string[] ProbeHome(string exe, string first, string second, bool fullLength) {
+        return Capture(exe, new[] { first, second }, 300, false, false, 0, 0, 10200, fullLength ? 16800 : 1200, "--worker");
     }
 
     static string[] Capture(string exe, string[] paths, int dpi, bool color, bool preview,
@@ -187,7 +188,9 @@ if ($Crop) {
         throw 'Short travel requires 300 dpi, a right edge within 215.9 mm and a bottom edge within 248.92 mm.'
     }
 }
-$prefix = if ($HomeOriginProbe) { 'FSU101-home-origin' } else { 'FSU101-geometry' }
+$prefix = if ($FullHomeOriginProbe) { 'FSU101-home-full' }
+    elseif ($HomeOriginProbe) { 'FSU101-home-origin' }
+    else { 'FSU101-geometry' }
 $dir = Join-Path $PSScriptRoot ($prefix + '-' + (Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
 New-Item -ItemType Directory -Path $dir | Out-Null
 $report = Join-Path $dir 'geometry.txt'
@@ -196,9 +199,13 @@ $version | Set-Content -LiteralPath $report -Encoding UTF8
 if ($HomeOriginProbe) {
     $started = [DateTime]::UtcNow
     try {
-        Write-Host 'Scanning two leading strips. Keep the object on the glass still.'
+        if ($FullHomeOriginProbe) {
+            Write-Host 'Scanning the full 355.6 mm length twice. Keep the ruler still.'
+        } else {
+            Write-Host 'Scanning two leading strips. Keep the object on the glass still.'
+        }
         $results = [Fsu101Geometry]::ProbeHome($worker, (Join-Path $dir '01-reference-start.bmp'),
-            (Join-Path $dir '02-home-start.bmp'))
+            (Join-Path $dir '02-home-start.bmp'), $FullHomeOriginProbe.IsPresent)
         $results | Add-Content -LiteralPath $report -Encoding UTF8
         $results | Write-Host
     } finally {
