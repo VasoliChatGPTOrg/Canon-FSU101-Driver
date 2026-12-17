@@ -431,6 +431,8 @@ public:
         if (legal_gray) set(0x69,0x24);
         const unsigned history_rows=mode.channels==3 ? mode.dpi/25 : 0;
         const unsigned sensor_rows=page_rows+history_rows;
+        usb.measurement("Programmed scan length (page rows, optical dpi)",page_rows,mode.dpi);
+        const auto pass_start=usb.now_ms();
         set(0x26,sensor_rows>>8); set(0x27,sensor_rows&255);
         write({0x0141,0x0560}); // host applies fresh flat-field and gamma to linear samples
         const unsigned stride=page_width*mode.channels;
@@ -469,6 +471,7 @@ public:
             }
             return 0;
         },[&](){return cancel.load();}));
+        usb.measurement("Image read duration (milliseconds, page rows)",static_cast<unsigned>(usb.now_ms()-pass_start),page_rows);
         progress("return home");
         set(0x6c,read(0x6c)&~2u); write({0x0383}); set(0x6d,read(0x6d)); write({0x7e00,0x0140,0x0a00});
         set(0xa6,gpio()); write({0x0140,0x0560});
@@ -546,8 +549,10 @@ ScanFault scan_reflective(ReflectiveUsb& usb, ReflectiveCalibration& cal,unsigne
     Acquisition capture{usb,cancelled,mode,9*mode.dpi,width,ambient};
     pixels.clear();
     try {
+        const bool short_crop=mode.dpi==300 && mode.channels==1 && !full_width && !ambient &&
+            rows>=short_min_extent/4+1 && rows<=short_max_extent/4+1;
         if ((dpi!=300 && dpi!=600 && dpi!=1200) || (channels!=1 && channels!=3) || gamma<50 || gamma>300 ||
-            (rows!=11*dpi+1 && rows!=3508*dpi/300 && (ambient || rows!=14*dpi+1))) throw 87u;
+            (rows!=11*dpi+1 && rows!=3508*dpi/300 && (ambient || rows!=14*dpi+1) && !short_crop)) throw 87u;
         // The 600 dpi monochrome path returns 5,110 samples at maximum bed
         // width. The worker uses the 5,112-sample RGB profile for this request.
         if (full_width && dpi==600 && channels==1) throw 87u;

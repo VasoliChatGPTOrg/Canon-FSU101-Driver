@@ -2,7 +2,8 @@
 # Lay a tape measure along the long axis with its zero at the scan origin,
 # scale against the glass. A second tape across the glass helps measure X.
 # Keep both still for all four passes. -Standalone uses the matching sibling EXE.
-param([switch]$Standalone)
+param([switch]$Standalone, [switch]$Crop, [switch]$ShortTravel)
+if ($ShortTravel) { $Crop = $true }
 $ErrorActionPreference = 'Stop'
 $worker = Join-Path $env:WINDIR 'twain_64/FSU101Native/fsu101-scan.exe'
 if ($Standalone) { $worker = Join-Path $PSScriptRoot 'fsu101-scan.exe' }
@@ -59,13 +60,47 @@ public static class Fsu101Geometry {
         }
     }
 
-    public static string Scan(string exe, string path, int dpi, bool color, bool preview, int inset) {
+    // Match the preview panel mapping in 1/1200-inch units. Crop the same
+    // preview twice because the mono and RGB 300 dpi paths have different origins.
+    public static void SavePreviewSelection(string path, string output, int x, int y,
+                                            int width, int height, bool mono) {
+        byte[] bmp = File.ReadAllBytes(path);
+        int imageWidth = BitConverter.ToInt32(bmp, 18);
+        int imageHeight = -BitConverter.ToInt32(bmp, 22);
+        int sourceStride = (imageWidth * 3 + 3) & ~3;
+        int offset = BitConverter.ToInt32(bmp, 10);
+        int left = mono ? -11 : 0;
+        int top = mono ? 5 : 0;
+        int spanY = imageHeight * 8 - (mono ? (imageHeight * 8 + 650) / 1300 : 0);
+        int x0 = Sample(x - left, imageWidth * 8, imageWidth);
+        int x1 = Sample(x + width - left, imageWidth * 8, imageWidth);
+        int y0 = Sample(y - top, spanY, imageHeight);
+        int y1 = Sample(y + height - top, spanY, imageHeight);
+        int w = x1 - x0, h = y1 - y0;
+        byte[] crop = new byte[checked(w * h * 3)];
+        for (int row = 0; row < h; ++row) {
+            int start = offset + (y0 + row) * sourceStride + x0 * 3;
+            for (int col = 0; col < w * 3; col += 3) {
+                int dst = row * w * 3 + col;
+                crop[dst] = bmp[start + col + 2];
+                crop[dst + 1] = bmp[start + col + 1];
+                crop[dst + 2] = bmp[start + col];
+            }
+        }
+        SaveBmp(output, crop, w, h, 3, 150);
+    }
+
+    static int Sample(int position, int extent, int pixels) {
+        int rounded = (int)Math.Round((double)position * pixels / extent, MidpointRounding.AwayFromZero);
+        return Math.Max(0, Math.Min(pixels, rounded));
+    }
+
+    public static string Scan(string exe, string path, int dpi, bool color, bool preview,
+                              int x, int y, int width, int height, bool shortTravel) {
         int mode = color ? 1 : 0, channels = color ? 3 : 1;
-        int width = inset == 0 ? 10223 : 10200 - 2 * inset;
-        int height = 16800 - 2 * inset;
-        int[] fields = { Magic, 1, dpi, mode, inset, inset, width, height,
+        int[] fields = { Magic, 1, dpi, mode, x, y, width, height,
                          preview ? 100 : 110, 128, 0, 0, preview ? 4 : 0 };
-        var start = new ProcessStartInfo(exe, "--worker") {
+        var start = new ProcessStartInfo(exe, shortTravel ? "--worker-short-crop-trial" : "--worker") {
             UseShellExecute = false, CreateNoWindow = true,
             RedirectStandardInput = true, RedirectStandardOutput = true
         };
@@ -84,7 +119,8 @@ public static class Fsu101Geometry {
                 if (BitConverter.ToInt32(header, 0) != Magic || status != 0)
                     throw new IOException("Scanner response status " + status);
                 w = BitConverter.ToInt32(header, 8); h = BitConverter.ToInt32(header, 12);
-                if (w != width * dpi / 1200 || h != height * dpi / 1200) throw new IOException("Invalid page size.");
+                if (w != (x + width) * dpi / 1200 - x * dpi / 1200 ||
+                    h != (y + height) * dpi / 1200 - y * dpi / 1200) throw new IOException("Invalid page size.");
                 data = ReadBlock(output, checked(w * h * channels), clock);
             } finally {
                 process.StandardInput.BaseStream.Close();
@@ -108,12 +144,26 @@ New-Item -ItemType Directory -Path $dir | Out-Null
 $report = Join-Path $dir 'geometry.txt'
 $log = Join-Path $env:LOCALAPPDATA 'FSU101-last-scan.log'
 $version | Set-Content -LiteralPath $report -Encoding UTF8
-$tests = @(
-    @{ Name='01-preview'; Dpi=150; Color=$true; Preview=$true; Inset=0 }
-    @{ Name='02-full-rgb'; Dpi=300; Color=$true; Preview=$false; Inset=0 }
-    @{ Name='03-full-gray'; Dpi=300; Color=$false; Preview=$false; Inset=0 }
-    @{ Name='04-crop-gray'; Dpi=300; Color=$false; Preview=$false; Inset=236 }
-)
+$fullPreview = @{ Name='01-preview'; Dpi=150; Color=$true; Preview=$true; X=0; Y=0; W=10223; H=16800 }
+if ($Crop) {
+    # Upper-left crop measuring 76.2 x 76.2 mm. Include ruler marks or print in this area.
+    $box = @{ X=60; Y=120; W=3600; H=3600 }
+    $tests = @(
+        $fullPreview
+        ($box + @{ Name='02-crop-rgb'; Dpi=300; Color=$true; Preview=$false })
+        ($box + @{ Name='03-crop-gray'; Dpi=300; Color=$false; Preview=$false })
+    )
+    if ($ShortTravel) {
+        $tests += ($box + @{ Name='04-crop-gray-short'; Dpi=300; Color=$false; Preview=$false; Short=$true })
+    }
+} else {
+    $tests = @(
+        $fullPreview
+        @{ Name='02-full-rgb'; Dpi=300; Color=$true; Preview=$false; X=0; Y=0; W=10223; H=16800 }
+        @{ Name='03-full-gray'; Dpi=300; Color=$false; Preview=$false; X=0; Y=0; W=10223; H=16800 }
+        @{ Name='04-crop-gray'; Dpi=300; Color=$false; Preview=$false; X=236; Y=236; W=9728; H=16328 }
+    )
+}
 try {
     foreach ($test in $tests) {
         $name = $test.Name
@@ -122,9 +172,16 @@ try {
         $started = [DateTime]::UtcNow
         try {
             $result = [Fsu101Geometry]::Scan($worker, (Join-Path $dir "$name.bmp"),
-                $test.Dpi, $test.Color, $test.Preview, $test.Inset)
+                $test.Dpi, $test.Color, $test.Preview, $test.X, $test.Y, $test.W, $test.H, [bool]$test.Short)
             Add-Content -LiteralPath $report -Value $result -Encoding UTF8
             Write-Host $result
+            if ($Crop -and $test.Preview) {
+                $path = Join-Path $dir "$name.bmp"
+                [Fsu101Geometry]::SavePreviewSelection($path, (Join-Path $dir 'preview-selection-rgb.bmp'),
+                    $box.X, $box.Y, $box.W, $box.H, $false)
+                [Fsu101Geometry]::SavePreviewSelection($path, (Join-Path $dir 'preview-selection-gray-alignment.bmp'),
+                    $box.X, $box.Y, $box.W, $box.H, $true)
+            }
         } catch {
             Add-Content -LiteralPath $report -Value $_.Exception.Message -Encoding UTF8
             throw

@@ -110,13 +110,14 @@ jobs:
           cc -std=c11 -O2 -Wall -Wextra -Werror tests/image-options.c src/worker/image-processing.c -o image-options
           ./image-options
       - name: Package the standalone hardware acceptance test
-        run: cp scripts/{Test-FSU101.cmd,Test-FSU101-Geometry.cmd,Test-FSU101-Geometry.ps1,Check-FSU101-Windows-events.ps1} build/native-twain/
+        run: cp scripts/{Test-FSU101.cmd,Test-FSU101-Crop.cmd,Test-FSU101-Geometry.cmd,Test-FSU101-Geometry.ps1,Check-FSU101-Windows-events.ps1} build/native-twain/
       - uses: actions/upload-artifact@v7
         with:
           name: FSU101-Windows-scan-test
           path: |
             build/native-twain/fsu101-scan.exe
             build/native-twain/Test-FSU101.cmd
+            build/native-twain/Test-FSU101-Crop.cmd
             build/native-twain/Test-FSU101-Geometry.*
             build/native-twain/Check-FSU101-Windows-events.ps1
           if-no-files-found: error
@@ -138,6 +139,22 @@ jobs:
           path: payload
       - name: Check two-minute standby and wake on Windows using the optical fixture
         run: python tests/worker-standby.py payload/optical-test-worker.exe
+      - name: Check the crop diagnostic with the simulated optical device
+        shell: pwsh
+        run: |
+          $dir = New-Item -ItemType Directory diagnostic
+          Copy-Item payload/optical-test-worker.exe "$dir/fsu101-scan.exe"
+          Copy-Item scripts/Test-FSU101-Geometry.ps1 $dir
+          & "$dir/Test-FSU101-Geometry.ps1" -Standalone -Crop -ShortTravel
+          $output = Get-ChildItem $dir -Directory | Select-Object -First 1
+          foreach ($image in @('preview-selection-rgb', 'preview-selection-gray-alignment',
+                               '02-crop-rgb', '03-crop-gray', '04-crop-gray-short')) {
+            if (!(Test-Path "$output/$image.bmp")) { throw "Missing crop diagnostic image $image.bmp" }
+          }
+          if ((Get-FileHash "$output/03-crop-gray.bmp").Hash -ne
+              (Get-FileHash "$output/04-crop-gray-short.bmp").Hash) {
+            throw 'The simulated short scan delivered different crop pixels'
+          }
       - name: Build and verify native Windows Installer
         shell: pwsh
         run: |

@@ -36,7 +36,7 @@ FsuStatus status(unsigned error) {
     if (error==ERROR_CANCELLED) return FSU_STOPPED;
     return FSU_ACQUISITION_ERROR;
 }
-int worker() {
+int worker(bool trial_short_crop) {
     HANDLE in=GetStdHandle(STD_INPUT_HANDLE), out=GetStdHandle(STD_OUTPUT_HANDLE);
     if (GetFileType(in)!=FILE_TYPE_PIPE || GetFileType(out)!=FILE_TYPE_PIPE) return 2;
     std::unique_ptr<WorkerScanner> scanner;
@@ -80,7 +80,7 @@ int worker() {
         const std::uint8_t* result=nullptr;
         if (fsu_valid_scan(&request)) {
             DWORD error=0;
-            const fsu101::PagePlan plan(request);
+            const fsu101::PagePlan plan(request,trial_short_crop);
             if (!scanner || std::memcmp(&previous,&request,sizeof request)!=0) {
                 scanner.reset();
                 scanner=std::make_unique<WorkerScanner>();
@@ -170,7 +170,8 @@ int wmain(int argc,wchar_t** argv) {
             std::puts("FSU101 Native TWAIN " FSU_NATIVE_VERSION);
             return 0;
         }
-        if (argc==2 && !std::wcscmp(argv[1],L"--worker")) return worker();
+        if (argc==2 && !std::wcscmp(argv[1],L"--worker")) return worker(false);
+        if (argc==2 && !std::wcscmp(argv[1],L"--worker-short-crop-trial")) return worker(true);
         if (argc==2 && !std::wcscmp(argv[1],L"--buttons")) return button_diagnostic();
         if (argc==2 && !std::wcscmp(argv[1],L"--test-scan")) return diagnostic();
     } catch (const std::exception& e) {

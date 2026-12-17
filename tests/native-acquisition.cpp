@@ -1,6 +1,27 @@
 #include "optical-fixture.h"
+#include "../src/native/page-plan.h"
 using Device = fsu101::testing::OpticalFixture;
 int main() {
+    {
+        FsuRequest crop=fsu_request(300);
+        crop.x=60; crop.y=120; crop.width=crop.height=3600;
+        const fsu101::PagePlan standard(crop), short_plan(crop,true);
+        assert(standard.rows==3301 && short_plan.rows==1242);
+        Device fixture;
+        fsu101::ReflectiveCalibration fresh;
+        std::vector<std::uint8_t> page;
+        fixture.rows=short_plan.rows;
+        auto scan=fsu101::scan_reflective(fixture,fresh,110,fixture.cancel,page,short_plan.rows);
+        assert(!scan.error && fixture.lines==short_plan.rows && (fixture.regs[0x41]&8));
+        assert(page.size()==std::size_t(short_plan.rows)*short_plan.raw_width);
+        assert(fsu101::scan_reflective(fixture,fresh,110,fixture.cancel,page,1000).error==87);
+        crop.mode=FSU_RGB;
+        assert(fsu101::PagePlan(crop,true).rows==standard.rows);
+        crop.mode=FSU_GRAY; crop.y=11000;
+        assert(fsu101::PagePlan(crop,true).rows==4201);
+        crop.y=120; crop.flags=FSU101_AMBIENT;
+        assert(fsu101::PagePlan(crop,true).rows==standard.rows);
+    }
     Device io; fsu101::ReflectiveCalibration cal; std::vector<std::uint8_t> page;
     auto run=[&]() { return fsu101::scan_reflective(io,cal,100,io.cancel,page); };
     auto first=run(); if(first.error) std::fprintf(stderr,"%s: %u\n",first.stage,first.error);
