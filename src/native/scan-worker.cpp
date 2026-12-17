@@ -36,7 +36,7 @@ FsuStatus status(unsigned error) {
     if (error==ERROR_CANCELLED) return FSU_STOPPED;
     return FSU_ACQUISITION_ERROR;
 }
-int worker(fsu101::CropTravel travel) {
+int worker(fsu101::CropTravel travel,bool home_trial=false) {
     HANDLE in=GetStdHandle(STD_INPUT_HANDLE), out=GetStdHandle(STD_OUTPUT_HANDLE);
     if (GetFileType(in)!=FILE_TYPE_PIPE || GetFileType(out)!=FILE_TYPE_PIPE) return 2;
     std::unique_ptr<WorkerScanner> scanner;
@@ -78,6 +78,7 @@ int worker(fsu101::CropTravel travel) {
         std::uint8_t* buffer=nullptr;
         std::size_t capacity=0;
         const std::uint8_t* result=nullptr;
+        unsigned leading_rows=0;
         if (fsu_valid_scan(&request)) {
             DWORD error=0;
             const fsu101::PagePlan plan(request,travel);
@@ -102,12 +103,25 @@ int worker(fsu101::CropTravel travel) {
                     error=scanner->wait_for_start(cancelled);
                     if (error==ERROR_TIMEOUT) error=ERROR_CANCELLED;
                 }
-                if (!error) error=scanner->scan_page(request.gamma,cancelled,page,plan.rows,plan.optical,plan.sensor_channels,plan.full_width,(request.flags & FSU101_AMBIENT)!=0).error;
+                if (!error) {
+                    const auto acquire=[&](bool trial) {
+                        return scanner->scan_page(request.gamma,cancelled,page,plan.rows,plan.optical,plan.sensor_channels,
+                                                  plan.full_width,(request.flags&FSU101_AMBIENT)!=0,trial);
+                    };
+                    auto scan=acquire(home_trial && plan.fits_home_trial(request));
+                    if (!scan.error && scan.from_home && !scan.leading_rows) {
+                        // The carriage is already home. Reacquire with the
+                        // optical reference instead of returning an unaligned page.
+                        scan=acquire(false);
+                    }
+                    error=scan.error;
+                    leading_rows=scan.leading_rows;
+                }
             }
             reply.status=status(error);
             if (error) scanner.reset();
             if (!error) {
-                if (!plan.render(request,page,reply,buffer,capacity,result)) reply.status=FSU_ACQUISITION_ERROR;
+                if (!plan.render(request,page,reply,buffer,capacity,result,leading_rows)) reply.status=FSU_ACQUISITION_ERROR;
             }
         }
         std::unique_ptr<std::uint8_t,decltype(&std::free)> release(buffer,&std::free);
@@ -172,6 +186,8 @@ int wmain(int argc,wchar_t** argv) {
         }
         if (argc==2 && !std::wcscmp(argv[1],L"--worker")) return worker(fsu101::CropTravel::verified_short);
         if (argc==2 && !std::wcscmp(argv[1],L"--worker-short-crop-trial")) return worker(fsu101::CropTravel::trial_short);
+        if (argc==2 && !std::wcscmp(argv[1],L"--worker-home-alignment-trial"))
+            return worker(fsu101::CropTravel::verified_short,true);
         if (argc==2 && !std::wcscmp(argv[1],L"--worker-standard-travel")) return worker(fsu101::CropTravel::standard);
         if (argc==2 && !std::wcscmp(argv[1],L"--buttons")) return button_diagnostic();
         if (argc==2 && !std::wcscmp(argv[1],L"--test-scan")) return diagnostic();

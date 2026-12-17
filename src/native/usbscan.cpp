@@ -329,7 +329,7 @@ DWORD FsuUsbScanner::read_rgb_rows(std::span<std::uint8_t> pixels, unsigned widt
 }
 
 fsu101::ScanFault FsuUsbScanner::scan_page(unsigned gamma,const std::atomic_bool& cancelled,
-                                              std::vector<std::uint8_t>& pixels,unsigned rows,unsigned dpi,unsigned channels,bool full_width, bool ambient)
+                                              std::vector<std::uint8_t>& pixels,unsigned rows,unsigned dpi,unsigned channels,bool full_width, bool ambient, bool home_trial)
 {
     unsigned packet = 0;
     DWORD error = check_pipes(packet);
@@ -339,7 +339,7 @@ fsu101::ScanFault FsuUsbScanner::scan_page(unsigned gamma,const std::atomic_bool
         measurement("High-speed USB endpoints (Windows error, packet size)",error,packet);
         return {"high-speed USB endpoints", error ? static_cast<unsigned>(error) : ERROR_NOT_SUPPORTED};
     }
-    const auto result=fsu101::scan_reflective(*this,calibration_,gamma,cancelled,pixels,rows,dpi,channels,full_width,ambient);
+    const auto result=fsu101::scan_reflective(*this,calibration_,gamma,cancelled,pixels,rows,dpi,channels,full_width,ambient,home_trial);
     if (result.error) {
         measurement("Failed stage (Windows error, bytes)",result.error,static_cast<unsigned>(pixels.size()));
         std::uint8_t status=0, sensors=0;

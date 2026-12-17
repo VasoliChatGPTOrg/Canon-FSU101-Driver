@@ -3,6 +3,35 @@
 using Device = fsu101::testing::OpticalFixture;
 int main() {
     {
+        constexpr unsigned width=2550;
+        std::vector<std::uint8_t> frame(fsu101::home_origin_guard_rows*width,245);
+        assert(fsu101::home_origin_rows(frame)==0);
+        for (unsigned y=8;y<28;++y)
+            std::fill_n(frame.begin()+y*width+400,1778,10);
+        assert(fsu101::home_origin_rows(frame)==49);
+        for (unsigned y=8;y<28;++y)
+            std::fill_n(frame.begin()+y*width+2180,370,10);
+        assert(fsu101::home_origin_rows(frame)==0);
+    }
+    {
+        Device home;
+        fsu101::ReflectiveCalibration fresh;
+        std::vector<std::uint8_t> page;
+        auto read=[&](bool trial) {
+            return fsu101::scan_reflective(home,fresh,110,home.cancel,page,3301,300,1,false,false,trial);
+        };
+        auto cold=read(true);
+        assert(!cold.error && !cold.from_home && home.optical==1);
+        auto warm=read(true);
+        assert(!warm.error && warm.from_home && !warm.leading_rows && home.optical==1 && home.pages==2);
+        auto fallback=read(false);
+        assert(!fallback.error && !fallback.from_home && home.optical==2 && home.pages==3);
+        FsuRequest crop=fsu_request(300);
+        assert(!fsu101::PagePlan(crop).fits_home_trial(crop));
+        crop.height-=fsu101::home_origin_guard_rows*4;
+        assert(fsu101::PagePlan(crop).fits_home_trial(crop));
+    }
+    {
         FsuRequest crop=fsu_request(300);
         crop.x=60; crop.y=120; crop.width=crop.height=3600;
         const fsu101::PagePlan standard(crop), short_plan(crop,fsu101::CropTravel::verified_short);

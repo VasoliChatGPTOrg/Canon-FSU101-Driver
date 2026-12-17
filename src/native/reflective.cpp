@@ -1,4 +1,5 @@
 #include "reflective.h"
+#include "home-origin.h"
 #include "reflective-profile.h"
 #include "gray300-profile.h"
 #include "calibration.h"
@@ -27,6 +28,7 @@ public:
     const bool open_cover_mode=false;
     int initial_cover=-1;
     bool strip_ready=false;
+    bool scan_from_home=false;
     bool rgb300() const { return mode.channels==3 && mode.dpi==300; }
     bool gray300() const { return mode.channels==1 && mode.dpi==300; }
     unsigned gpio() const { return mode.channels==3 || mode.dpi==1200 ? 0x65 : 0x45; }
@@ -409,7 +411,7 @@ public:
     }
     void read_page(ReflectiveCalibration& cal,std::vector<std::uint8_t>& pixels,unsigned page_rows,
                    bool illuminated,bool subtract_reference) {
-        if (mode.dpi==300 && !strip_ready) {
+        if (mode.dpi==300 && !strip_ready && !scan_from_home) {
             // A warm 300 dpi grayscale pass from auto-home was 47 rows
             // late on a physical unit. Use the same optical reference and
             // strip approach as a cold pass. Reuse shading only at its origin.
@@ -560,7 +562,7 @@ unsigned enter_optical_standby(ReflectiveUsb& usb)
     } catch (unsigned error) { return error; }
 }
 ScanFault scan_reflective(ReflectiveUsb& usb, ReflectiveCalibration& cal,unsigned gamma,
-                          const std::atomic_bool& cancelled,std::vector<std::uint8_t>& pixels,unsigned rows,unsigned dpi,unsigned channels,bool full_width, bool ambient)
+                          const std::atomic_bool& cancelled,std::vector<std::uint8_t>& pixels,unsigned rows,unsigned dpi,unsigned channels,bool full_width, bool ambient, bool home_trial)
 {
     const auto& mode=ccd_mode(dpi,channels);
     const unsigned width=(full_width ? 2556u : 2550u)*mode.dpi/300;
@@ -586,9 +588,16 @@ ScanFault scan_reflective(ReflectiveUsb& usb, ReflectiveCalibration& cal,unsigne
             cal.valid=false;
             capture.calibrate(cal,capture.prepare_strip());
             cal.acquired=usb.now_ms(); cal.valid=true;
+        } else if (home_trial && dpi==300 && channels==1 && gamma==110 && !full_width && !ambient) {
+            capture.scan_from_home=true;
         }
         capture.scan(cal,gamma,pixels,rows,ambient);
-        return {"complete",0};
+        unsigned leading_rows=0;
+        if (capture.scan_from_home) {
+            leading_rows=home_origin_rows(pixels);
+            usb.measurement("Home trial band (discard rows, guard)",leading_rows,home_origin_guard_rows);
+        }
+        return {"complete",0,capture.scan_from_home,leading_rows};
     } catch (unsigned code) {
         capture.stop_after_failure();
         cal.valid=false; pixels.clear(); return {capture.stage,code};

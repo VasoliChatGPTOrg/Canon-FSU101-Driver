@@ -23,7 +23,7 @@ public:
     void enable_diagnostics() { diagnostics_ = true; }
     fsu101::ScanFault scan_page(unsigned gamma, const std::atomic_bool& cancelled,
                                    std::vector<std::uint8_t>& pixels, unsigned rows = 3301,
-                                   unsigned dpi = 300, unsigned channels = 1, bool full_width = false, bool ambient = false);
+                                   unsigned dpi = 300, unsigned channels = 1, bool full_width = false, bool ambient = false, bool home_trial = false);
     // Initialized idle controller, synchronized high-speed bulk OUT.
     DWORD set_gray_gamma(unsigned percent);
     // Call only after reference positioning for the calibrated 300 dpi Letter page.

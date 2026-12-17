@@ -1,6 +1,7 @@
 #pragma once
 #include "../worker/image-processing.h"
 #include "controller.h"
+#include "home-origin.h"
 #include <cstdint>
 #include <vector>
 
@@ -48,11 +49,16 @@ struct PagePlan {
         }
         rows=extent*optical/1200+1;
     }
+    bool fits_home_trial(const FsuRequest& request) const {
+        return output_dpi==300 && request.mode==FSU_GRAY && sensor_channels==1 && request.gamma==110 &&
+               !full_width && !(request.flags&(FSU101_PREVIEW|FSU101_AMBIENT)) &&
+               (request.y+request.height)/4+home_origin_guard_rows<=extent/4;
+    }
     bool render(const FsuRequest& request, std::vector<std::uint8_t>& page, FsuResponse& reply,
-                std::uint8_t*& buffer, std::size_t& capacity, const std::uint8_t*& result) const {
+                std::uint8_t*& buffer, std::size_t& capacity, const std::uint8_t*& result, unsigned leading_rows=0) const {
         unsigned dpi=optical;
         if (output_dpi<300) dpi=output_dpi;
-        const unsigned height=extent*dpi/1200;
+        const unsigned height=extent*dpi/1200-leading_rows;
         if (channels!=sensor_channels) {
             const auto count=page.size()/3;
             for (std::size_t n=0;n<count;++n)
@@ -65,7 +71,7 @@ struct PagePlan {
             page=reduce(page,dpi,height,channels,raw_width,width);
             stride=width*channels;
         }
-        Image img{page.data(),width,height,stride,channels};
+        Image img{page.data()+size_t(leading_rows)*stride,width,height,stride,channels};
         return fsu_render(&request,img,&reply,&buffer,&capacity,&result)!=0;
     }
 };

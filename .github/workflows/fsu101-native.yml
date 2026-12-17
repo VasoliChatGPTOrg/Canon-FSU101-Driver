@@ -158,6 +158,18 @@ jobs:
               (Get-FileHash "$output/04-crop-gray-short.bmp").Hash) {
             throw 'The simulated short scan delivered different crop pixels'
           }
+      - name: Check Home alignment fallback with the simulated optical device
+        shell: pwsh
+        run: |
+          $dir = New-Item -ItemType Directory home-diagnostic
+          Copy-Item payload/optical-test-worker.exe "$dir/fsu101-scan.exe"
+          Copy-Item scripts/Test-FSU101-Geometry.ps1 $dir
+          & "$dir/Test-FSU101-Geometry.ps1" -Standalone -HomeAlignmentTrial
+          $output = (Get-ChildItem $dir.FullName -Directory | Select-Object -First 1).FullName
+          if ((Get-FileHash "$output/01-reference-crop.bmp").Hash -ne
+              (Get-FileHash "$output/02-home-crop.bmp").Hash) {
+            throw 'The fallback supplied a different crop'
+          }
       - name: Build and verify native Windows Installer
         shell: pwsh
         run: |

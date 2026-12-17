@@ -30,8 +30,10 @@ struct ReflectiveCalibration {
 struct ScanFault {
     const char* stage;
     unsigned error;
+    bool from_home=false;
+    unsigned leading_rows=0;
 };
 ScanFault scan_reflective(ReflectiveUsb& usb, ReflectiveCalibration& calibration,
                           unsigned gamma_percent, const std::atomic_bool& cancelled,
-                          std::vector<std::uint8_t>& pixels, unsigned rows = 3301, unsigned dpi = 300, unsigned channels = 1, bool full_width = false, bool ambient = false);
+                          std::vector<std::uint8_t>& pixels, unsigned rows = 3301, unsigned dpi = 300, unsigned channels = 1, bool full_width = false, bool ambient = false, bool home_trial = false);
 }

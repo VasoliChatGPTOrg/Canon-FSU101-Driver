@@ -21,9 +21,9 @@ public:
     unsigned wait_for_start(const std::atomic_bool&) { return ERROR_NOT_SUPPORTED; }
     fsu101::ScanFault scan_page(unsigned gamma, const std::atomic_bool& cancelled,
                                std::vector<std::uint8_t>& page, unsigned rows,
-                               unsigned dpi, unsigned channels, bool full_width, bool ambient) {
+                               unsigned dpi, unsigned channels, bool full_width, bool ambient, bool home_trial = false) {
         scanned_=true;
         fixture_.dpi=dpi; fixture_.channels=channels; fixture_.rows=rows; fixture_.full_width=full_width;
-        return fsu101::scan_reflective(fixture_,calibration_,gamma,cancelled,page,rows,dpi,channels,full_width,ambient);
+        return fsu101::scan_reflective(fixture_,calibration_,gamma,cancelled,page,rows,dpi,channels,full_width,ambient,home_trial);
     }
 };

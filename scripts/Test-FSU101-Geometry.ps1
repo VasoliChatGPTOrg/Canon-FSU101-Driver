@@ -3,7 +3,7 @@
 # scale against the glass. A second tape across the glass helps measure X.
 # Keep both still for all four passes. -Standalone uses the matching sibling EXE.
 param(
-    [switch]$Standalone, [switch]$Crop, [switch]$ShortTravel, [switch]$HomeOriginProbe, [switch]$FullHomeOriginProbe,
+    [switch]$Standalone, [switch]$Crop, [switch]$ShortTravel, [switch]$HomeOriginProbe, [switch]$FullHomeOriginProbe, [switch]$HomeAlignmentTrial,
     [ValidateSet(150,200,300,400,600,1200)][int]$Dpi = 300,
     [double]$LeftMm = 1.27, [double]$TopMm = 2.54,
     [double]$WidthMm = 76.2, [double]$HeightMm = 76.2
@@ -20,6 +20,9 @@ if ($LASTEXITCODE -ne 0 -or $version -notmatch '^FSU101 Native TWAIN 0\.3\.(\d+)
 }
 
 $hasStandardTravelSwitch = [int]$Matches[1] -ge 31
+if ($HomeAlignmentTrial -and (!$Standalone -or $Crop -or $HomeOriginProbe)) {
+    throw 'The Home alignment trial requires -Standalone and a matching test package.'
+}
 if ($HomeOriginProbe -and (!$Standalone -or $version -ne 'FSU101 Native TWAIN 0.3.32' -or $Crop)) {
     throw 'The Home probe requires -Standalone and the original 0.3.32 scan-test EXE, without other diagnostic modes.'
 }
@@ -115,6 +118,11 @@ public static class Fsu101Geometry {
         return Capture(exe, new[] { first, second }, 300, false, false, 0, 0, 10200, fullLength ? 16800 : 1200, "--worker");
     }
 
+    public static string[] TrialHome(string exe, string first, string second) {
+        return Capture(exe, new[] { first, second }, 300, false, false, 1890, 5197, 3780, 2835,
+                       "--worker-home-alignment-trial");
+    }
+
     static string[] Capture(string exe, string[] paths, int dpi, bool color, bool preview,
                             int x, int y, int width, int height, string workerCommand) {
         int mode = color ? 1 : 0, channels = color ? 3 : 1;
@@ -188,7 +196,8 @@ if ($Crop) {
         throw 'Short travel requires 300 dpi, a right edge within 215.9 mm and a bottom edge within 248.92 mm.'
     }
 }
-$prefix = if ($FullHomeOriginProbe) { 'FSU101-home-full' }
+$prefix = if ($HomeAlignmentTrial) { 'FSU101-home-alignment' }
+    elseif ($FullHomeOriginProbe) { 'FSU101-home-full' }
     elseif ($HomeOriginProbe) { 'FSU101-home-origin' }
     else { 'FSU101-geometry' }
 $dir = Join-Path $PSScriptRoot ($prefix + '-' + (Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
@@ -196,16 +205,22 @@ New-Item -ItemType Directory -Path $dir | Out-Null
 $report = Join-Path $dir 'geometry.txt'
 $log = Join-Path $env:LOCALAPPDATA 'FSU101-last-scan.log'
 $version | Set-Content -LiteralPath $report -Encoding UTF8
-if ($HomeOriginProbe) {
+if ($HomeOriginProbe -or $HomeAlignmentTrial) {
     $started = [DateTime]::UtcNow
     try {
-        if ($FullHomeOriginProbe) {
-            Write-Host 'Scanning the full 355.6 mm length twice. Keep the ruler still.'
+        if ($HomeAlignmentTrial) {
+            Write-Host 'Scanning the same crop twice. Keep the ruler and paper still.'
+            $results = [Fsu101Geometry]::TrialHome($worker, (Join-Path $dir '01-reference-crop.bmp'),
+                (Join-Path $dir '02-home-crop.bmp'))
         } else {
-            Write-Host 'Scanning two leading strips. Keep the object on the glass still.'
+            if ($FullHomeOriginProbe) {
+                Write-Host 'Scanning the full 355.6 mm length twice. Keep the ruler still.'
+            } else {
+                Write-Host 'Scanning two leading strips. Keep the object on the glass still.'
+            }
+            $results = [Fsu101Geometry]::ProbeHome($worker, (Join-Path $dir '01-reference-start.bmp'),
+                (Join-Path $dir '02-home-start.bmp'), $FullHomeOriginProbe.IsPresent)
         }
-        $results = [Fsu101Geometry]::ProbeHome($worker, (Join-Path $dir '01-reference-start.bmp'),
-            (Join-Path $dir '02-home-start.bmp'), $FullHomeOriginProbe.IsPresent)
         $results | Add-Content -LiteralPath $report -Encoding UTF8
         $results | Write-Host
     } finally {
