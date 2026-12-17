@@ -13,7 +13,7 @@ constexpr std::array document_toggles{
     DocumentToggle{cap_background,FSU101_BACKGROUND,L"Suppress bleed-through and paper background"},
     DocumentToggle{cap_border,FSU101_BORDER,L"Erase dark borders"},
     DocumentToggle{cap_punch,FSU101_PUNCH,L"Erase punch holes"},
-    DocumentToggle{ICAP_AUTOMATICDESKEW,FSU101_DESKEW,L"Straighten text lines"},
+    DocumentToggle{ICAP_AUTOMATICDESKEW,FSU101_DESKEW,L"Straighten text lines after scan"},
     DocumentToggle{cap_descreen,FSU101_DESCREEN,L"Reduce printed halftone (moiré)"},
     DocumentToggle{cap_sharpen,FSU101_SHARPEN,L"Emphasize edges"},
     DocumentToggle{ICAP_AUTOMATICCOLORENABLED,FSU101_AUTO_COLOR,L"Detect color or grayscale"},

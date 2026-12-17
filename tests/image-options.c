@@ -88,6 +88,15 @@ int main(void)
         if (dark>longest) longest=dark;
     }
     assert(longest>90 && response.width==360 && response.height==150);
+
+    /* The crop frame points to glass coordinates, so a preview must keep
+       this same tilted image in its original position when deskew is on. */
+    request.width=360*8;
+    request.height=150*8;
+    request.flags=FSU101_PREVIEW|FSU101_DESKEW;
+    assert(fsu_render(&request,slanted,&response,&result_storage,&capacity,&result));
+    assert(response.width==360 && response.height==150);
+    assert(memcmp(result,lines,sizeof lines)==0);
     free(result_storage);
     return 0;
 }

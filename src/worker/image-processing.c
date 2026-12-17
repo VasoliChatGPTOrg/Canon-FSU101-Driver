@@ -235,7 +235,10 @@ int fsu_render(const FsuRequest *request, Image input, FsuResponse *response,
     if ((request->flags & FSU101_BACKGROUND) && !clear_background(rendered,working,dpi)) return 0;
     if ((request->flags & FSU101_DESCREEN) && !filter_detail(rendered,working,0)) return 0;
     if ((request->flags & FSU101_SHARPEN) && !filter_detail(rendered,working,1)) return 0;
-    if ((request->flags & FSU101_DESKEW) && !deskew_page(rendered,working)) return 0;
+    /* The preview frame refers to the glass. Straighten the delivered crop
+       only, because rotating the whole preview would move pixels across it. */
+    if ((request->flags & FSU101_DESKEW) && !(request->flags & FSU101_PREVIEW)
+        && !deskew_page(rendered,working)) return 0;
     if (binary) {
         int *errors = request->mode == FSU_DIFFUSION ? calloc(2 * (response->width + 2), sizeof *errors) : NULL;
         unsigned *columns = request->mode == FSU_ADAPTIVE ? calloc(response->width, sizeof *columns) : NULL;
