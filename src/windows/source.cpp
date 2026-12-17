@@ -646,6 +646,8 @@ void Source::start_scan(bool preview, bool physical_start)
 #ifdef FSU_NATIVE_TWAIN
     log_event("Scan requested (dpi, pixel mode)", request.dpi, request.mode);
     log_event("Scan options (flags, transfer mechanism)", request.flags, mechanism_);
+    log_event("Scan origin (x, y in 1/1200 inch)", request.x, request.y);
+    log_event("Scan extent (width, height in 1/1200 inch)", request.width, request.height);
 #endif
     set_status(request.flags & FSU101_BUTTON_START ? L"Press scanner START. STOP cancels the wait."
                : preview ? L"Acquiring preview..." : L"Scanning...");

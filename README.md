@@ -8,7 +8,9 @@ An independent USB driver for the Canon Flatbed Scanner Unit 101 (FSU101, USB 10
 | Debian and Ubuntu x64 | SANE | DEB |
 | macOS ARM64 and x64 | SANE | Archive with installation script |
 
-See the [Windows TWAIN guide](docs/NATIVE-WINDOWS.md) and the [Linux and macOS SANE guide](docs/SANE.md) for downloads, installation and diagnostics. The [feature inventory](docs/DEVICE-CAPABILITIES.md) describes the available controls.
+Open the latest successful build and scroll to **Artifacts**. [Windows builds](https://github.com/VasoliChatGPTOrg/Canon-FSU101-Driver/actions/workflows/fsu101-native.yml) · [Linux and macOS builds](https://github.com/VasoliChatGPTOrg/Canon-FSU101-Driver/actions/workflows/fsu101-sane.yml)
+
+Installation and diagnostics are in the [Windows TWAIN guide](docs/NATIVE-WINDOWS.md) and [Linux and macOS SANE guide](docs/SANE.md). The [feature inventory](docs/DEVICE-CAPABILITIES.md) describes the available controls.
 
 The driver supports 150, 200, 300, 400, 600 and 1200 dpi, with color, grayscale and black-and-white modes. A Windows TWAIN dialog provides a glass preview, crop, tone controls and image export. Linux and macOS use libusb through SANE applications such as `scanimage`.
 
