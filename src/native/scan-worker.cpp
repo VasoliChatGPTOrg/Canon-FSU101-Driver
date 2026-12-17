@@ -36,10 +36,11 @@ FsuStatus status(unsigned error) {
     if (error==ERROR_CANCELLED) return FSU_STOPPED;
     return FSU_ACQUISITION_ERROR;
 }
-int worker(fsu101::CropTravel travel,bool home_trial=false) {
+int worker(fsu101::CropTravel travel,fsu101::HomeAlignment home=fsu101::HomeAlignment::disabled) {
     HANDLE in=GetStdHandle(STD_INPUT_HANDLE), out=GetStdHandle(STD_OUTPUT_HANDLE);
     if (GetFileType(in)!=FILE_TYPE_PIPE || GetFileType(out)!=FILE_TYPE_PIPE) return 2;
     std::unique_ptr<WorkerScanner> scanner;
+    bool home_marker_missing=false;
     FsuRequest previous{};
     FsuRequest request{};
     auto last_request=GetTickCount64();
@@ -108,10 +109,11 @@ int worker(fsu101::CropTravel travel,bool home_trial=false) {
                         return scanner->scan_page(request.gamma,cancelled,page,plan.rows,plan.optical,plan.sensor_channels,
                                                   plan.full_width,(request.flags&FSU101_AMBIENT)!=0,trial);
                     };
-                    auto scan=acquire(home_trial && plan.fits_home_trial(request));
+                    auto scan=acquire(!home_marker_missing && plan.fits_home_alignment(request,home));
                     if (!scan.error && scan.from_home && !scan.leading_rows) {
-                        // The carriage is already home. Reacquire with the
-                        // optical reference instead of returning an unaligned page.
+                        // Reacquire from the optical reference. Avoid an
+                        // extra failed fast pass on subsequent pages in this session.
+                        home_marker_missing=true;
                         scan=acquire(false);
                     }
                     error=scan.error;
@@ -184,10 +186,10 @@ int wmain(int argc,wchar_t** argv) {
             std::puts("FSU101 Native TWAIN " FSU_NATIVE_VERSION);
             return 0;
         }
-        if (argc==2 && !std::wcscmp(argv[1],L"--worker")) return worker(fsu101::CropTravel::verified_short);
+        if (argc==2 && !std::wcscmp(argv[1],L"--worker")) return worker(fsu101::CropTravel::verified_short,fsu101::HomeAlignment::letter);
         if (argc==2 && !std::wcscmp(argv[1],L"--worker-short-crop-trial")) return worker(fsu101::CropTravel::trial_short);
         if (argc==2 && !std::wcscmp(argv[1],L"--worker-home-alignment-trial"))
-            return worker(fsu101::CropTravel::verified_short,true);
+            return worker(fsu101::CropTravel::verified_short,fsu101::HomeAlignment::trial);
         if (argc==2 && !std::wcscmp(argv[1],L"--worker-standard-travel")) return worker(fsu101::CropTravel::standard);
         if (argc==2 && !std::wcscmp(argv[1],L"--buttons")) return button_diagnostic();
         if (argc==2 && !std::wcscmp(argv[1],L"--test-scan")) return diagnostic();

@@ -50,6 +50,11 @@ For closed-lid 300 optical dpi monochrome scans within a live calibration sessio
 
 ## Experimental alignment from the Home pass
 
-The two full-length physical scans used the same 4,200 output rows at 300 dpi. In the second scan the factory band was visible and the document was about 48.6 rows lower, which consumes about 4.1 mm of coverage at the far end. The production path still uses the existing optical reference, especially for maximum-size scans.
+The two full-length physical scans used the same 4,200 output rows at 300 dpi. In the second scan the factory band was visible and the document was about 48.6 rows lower, which consumes about 4.1 mm of coverage at the far end. Full-length scans retain the existing optical reference.
 
 The standalone Windows test supports `-Standalone -HomeAlignmentTrial`. It first acquires a reference crop and then attempts one warm pass at the same settings from Home. It looks for the measured dark band and bright shoulders, then drops the leading rows before rendering the crop. It uses a measured 41-row distance from the band edge to the reference origin. The trial restricts acquisition to 300 dpi grayscale, the 2550-column sensor path, a closed lid, default gamma, and at least 64 rows of reserve after the crop. It uses only existing motion profiles. If the band shape is absent, it completes the return home and rescans using the normal optical reference. Hardware errors propagate. The two BMPs and worker log are in an `FSU101-home-alignment-*.zip` file.
+
+
+A physical run of the crop trial produced two 945 × 709 images at 300 dpi. The first pass took 7.09 s. The warm pass took 3.57 s and discarded 47 leading rows using the band. Across 21 image patches, the median residual shift after correction was about 0.26 pixel vertically and 0.03 pixel horizontally.
+
+The Windows TWAIN worker uses Home alignment on repeated requests for the tested Letter motion profile. The crop requires the same conditions and 64-row reserve as the diagnostic. If the marker is missing, TWAIN completes the requested crop with the optical reference and uses the reference pass for the rest of that worker session. Short, A4 and Legal motion profiles retain reference positioning in normal operation, as do other resolutions and color modes.

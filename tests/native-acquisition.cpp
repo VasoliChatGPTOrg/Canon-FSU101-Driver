@@ -27,9 +27,16 @@ int main() {
         auto fallback=read(false);
         assert(!fallback.error && !fallback.from_home && home.optical==2 && home.pages==3);
         FsuRequest crop=fsu_request(300);
-        assert(!fsu101::PagePlan(crop).fits_home_trial(crop));
+        assert(!fsu101::PagePlan(crop).fits_home_alignment(crop,fsu101::HomeAlignment::trial));
         crop.height-=fsu101::home_origin_guard_rows*4;
-        assert(fsu101::PagePlan(crop).fits_home_trial(crop));
+        assert(fsu101::PagePlan(crop).fits_home_alignment(crop,fsu101::HomeAlignment::letter));
+        assert(!fsu101::PagePlan(crop).fits_home_alignment(crop,fsu101::HomeAlignment::disabled));
+        crop.height=13500;
+        assert(!fsu101::PagePlan(crop).fits_home_alignment(crop,fsu101::HomeAlignment::letter));
+        assert(fsu101::PagePlan(crop).fits_home_alignment(crop,fsu101::HomeAlignment::trial));
+        crop.height=3000;
+        assert(!fsu101::PagePlan(crop,fsu101::CropTravel::verified_short)
+                     .fits_home_alignment(crop,fsu101::HomeAlignment::letter));
     }
     {
         FsuRequest crop=fsu_request(300);
