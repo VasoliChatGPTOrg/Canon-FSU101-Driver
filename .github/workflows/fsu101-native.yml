@@ -110,7 +110,7 @@ jobs:
           cc -std=c11 -O2 -Wall -Wextra -Werror tests/image-options.c src/worker/image-processing.c -o image-options
           ./image-options
       - name: Package the standalone hardware acceptance test
-        run: cp scripts/{Test-FSU101.cmd,Test-FSU101-Buttons.cmd,Test-FSU101-Buttons.ps1,Test-FSU101-Crop.cmd,Test-FSU101-Geometry.cmd,Test-FSU101-Geometry.ps1,Check-FSU101-Windows-events.ps1} build/native-twain/
+        run: cp scripts/{Test-FSU101.cmd,Test-FSU101-Buttons.cmd,Test-FSU101-Buttons.ps1,Test-FSU101-AutoButtons.cmd,Test-FSU101-AutoButtons.ps1,Test-FSU101-Crop.cmd,Test-FSU101-Geometry.cmd,Test-FSU101-Geometry.ps1,Check-FSU101-Windows-events.ps1} build/native-twain/
       - uses: actions/upload-artifact@v7
         with:
           name: FSU101-Windows-scan-test
@@ -119,6 +119,8 @@ jobs:
             build/native-twain/Test-FSU101.cmd
             build/native-twain/Test-FSU101-Crop.cmd
             build/native-twain/Test-FSU101-Buttons.*
+            build/native-twain/Test-FSU101-AutoButtons.*
+            build/native-twain/fsu101-button-compare.exe
             build/native-twain/Test-FSU101-Geometry.*
             build/native-twain/Check-FSU101-Windows-events.ps1
           if-no-files-found: error

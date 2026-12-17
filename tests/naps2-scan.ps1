@@ -31,6 +31,16 @@ try {
         & "./payload/smoke-$($entry[0]).exe" "$env:SystemRoot/$($entry[1])/FSU101Native/FSU101Native.ds" --document-options
         if ($LASTEXITCODE) { throw "TWAIN document options failed on $($entry[0])" }
     }
+    $comparison = New-Item -ItemType Directory (Join-Path $dir button-comparison)
+    & ./payload/fsu101-button-compare.exe "$env:SystemRoot/twain_64/FSU101Native/FSU101Native.ds" $comparison.FullName '40.0' '110.0' '80.0' '60.0' 300 Gray
+    if ($LASTEXITCODE) { throw "Interactive button comparison failed ($LASTEXITCODE)" }
+    if ((Get-FileHash "$comparison/01-click.bmp").Hash -ne (Get-FileHash "$comparison/02-start.bmp").Hash) {
+        throw 'The simulated on-screen and physical buttons delivered different crops'
+    }
+    $trace = Get-Content "$env:LOCALAPPDATA/FSU101-last-twain.log" -Raw
+    foreach ($trigger in @('0, 0', '1, 0')) {
+        if (!$trace.Contains("Scan trigger (physical START, preview): $trigger")) { throw "Missing button path $trigger" }
+    }
     $output = Join-Path $dir acquired.png
     & $naps --noprofile --driver twain --device 'Canon FSU101 Native' --dpi 300 --bitdepth gray --pagesize letter -o $output
     if ($LASTEXITCODE -or !(Test-Path $output)) { throw 'NAPS2 did not save a page from the optical fixture' }

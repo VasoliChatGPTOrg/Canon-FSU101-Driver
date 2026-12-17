@@ -41,3 +41,7 @@ for arch in i686 x86_64; do
     "$arch-w64-mingw32-g++-posix" -std=c++20 "${flags[@]}" -I "$sdk" -static tests/scan-panel.cpp -luser32 -lgdi32 -o "$out/panel-$arch.exe"
     "$arch-w64-mingw32-g++-posix" -std=c++20 "${flags[@]}" -I "$sdk" -static tests/native-dsm.cpp -luser32 -o "$out/dsm-$arch.exe"
 done
+
+
+x86_64-w64-mingw32-g++-posix -std=c++20 "${flags[@]}" -I "$sdk" -static -municode \
+    tests/twain-button-compare.cpp -luser32 -o "$out/fsu101-button-compare.exe"
