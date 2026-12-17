@@ -1,4 +1,5 @@
 // Interactive hardware diagnostic. Drive the installed native TWAIN dialog.
+#include <windows.h>
 #include "../src/windows/scan-options.h"
 #include <algorithm>
 #include <cstdio>
