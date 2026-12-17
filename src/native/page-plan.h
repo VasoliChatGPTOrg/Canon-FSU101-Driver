@@ -26,7 +26,7 @@ inline std::vector<std::uint8_t> reduce(const std::vector<std::uint8_t>& input,u
 
 // Use identical sensor coverage and downsampling on USBSCAN and libusb.
 enum class CropTravel { standard, verified_short, trial_short };
-enum class HomeAlignment { disabled, letter, trial };
+enum class HomeAlignment { disabled, verified, trial };
 
 struct PagePlan {
     unsigned output_dpi, optical, channels, sensor_channels, raw_width, extent, rows;
@@ -51,7 +51,8 @@ struct PagePlan {
         rows=extent*optical/1200+1;
     }
     bool fits_home_alignment(const FsuRequest& request, HomeAlignment policy) const {
-        if (policy==HomeAlignment::disabled || (policy==HomeAlignment::letter && extent!=FSU101_LETTER_HEIGHT))
+        if (policy==HomeAlignment::disabled) return false;
+        if (policy==HomeAlignment::verified && extent!=verified_short_extent && extent!=FSU101_LETTER_HEIGHT)
             return false;
         return output_dpi==300 && request.mode==FSU_GRAY && sensor_channels==1 && request.gamma==110 &&
                !full_width && !(request.flags&(FSU101_PREVIEW|FSU101_AMBIENT)) &&

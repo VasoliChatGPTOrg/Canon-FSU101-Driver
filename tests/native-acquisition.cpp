@@ -29,14 +29,17 @@ int main() {
         FsuRequest crop=fsu_request(300);
         assert(!fsu101::PagePlan(crop).fits_home_alignment(crop,fsu101::HomeAlignment::trial));
         crop.height-=fsu101::home_origin_guard_rows*4;
-        assert(fsu101::PagePlan(crop).fits_home_alignment(crop,fsu101::HomeAlignment::letter));
+        assert(fsu101::PagePlan(crop).fits_home_alignment(crop,fsu101::HomeAlignment::verified));
         assert(!fsu101::PagePlan(crop).fits_home_alignment(crop,fsu101::HomeAlignment::disabled));
         crop.height=13500;
-        assert(!fsu101::PagePlan(crop).fits_home_alignment(crop,fsu101::HomeAlignment::letter));
+        assert(!fsu101::PagePlan(crop).fits_home_alignment(crop,fsu101::HomeAlignment::verified));
         assert(fsu101::PagePlan(crop).fits_home_alignment(crop,fsu101::HomeAlignment::trial));
         crop.height=3000;
-        assert(!fsu101::PagePlan(crop,fsu101::CropTravel::verified_short)
-                     .fits_home_alignment(crop,fsu101::HomeAlignment::letter));
+        assert(fsu101::PagePlan(crop,fsu101::CropTravel::verified_short)
+                   .fits_home_alignment(crop,fsu101::HomeAlignment::verified));
+        crop.height=fsu101::verified_short_extent-fsu101::short_tail;
+        const fsu101::PagePlan edge(crop,fsu101::CropTravel::verified_short);
+        assert(edge.rows==1242 && !edge.fits_home_alignment(crop,fsu101::HomeAlignment::verified));
     }
     {
         FsuRequest crop=fsu_request(300);

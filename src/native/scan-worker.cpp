@@ -186,7 +186,7 @@ int wmain(int argc,wchar_t** argv) {
             std::puts("FSU101 Native TWAIN " FSU_NATIVE_VERSION);
             return 0;
         }
-        if (argc==2 && !std::wcscmp(argv[1],L"--worker")) return worker(fsu101::CropTravel::verified_short,fsu101::HomeAlignment::letter);
+        if (argc==2 && !std::wcscmp(argv[1],L"--worker")) return worker(fsu101::CropTravel::verified_short,fsu101::HomeAlignment::verified);
         if (argc==2 && !std::wcscmp(argv[1],L"--worker-short-crop-trial")) return worker(fsu101::CropTravel::trial_short);
         if (argc==2 && !std::wcscmp(argv[1],L"--worker-home-alignment-trial"))
             return worker(fsu101::CropTravel::verified_short,fsu101::HomeAlignment::trial);
