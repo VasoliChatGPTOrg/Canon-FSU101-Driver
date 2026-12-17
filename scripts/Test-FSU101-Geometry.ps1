@@ -143,8 +143,8 @@ public static class Fsu101Geometry {
         }
         SaveBmp(path, data, w, h, channels, dpi);
         return String.Format(CultureInfo.InvariantCulture,
-            "{0} x {1} px, {2} dpi, {3} ms. Requested rectangle in 1/1200 inch: x={4}, y={4}, width={5}, height={6}",
-            w, h, dpi, clock.ElapsedMilliseconds, inset, width, height);
+            "{0} x {1} px, {2} dpi, {3} ms. Requested rectangle in 1/1200 inch: x={4}, y={5}, width={6}, height={7}",
+            w, h, dpi, clock.ElapsedMilliseconds, x, y, width, height);
     }
 }
 '@
