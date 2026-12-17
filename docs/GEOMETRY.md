@@ -20,6 +20,12 @@ Changing these lengths requires evidence that the controller decelerates and ret
 
 Download and extract **FSU101-Windows-scan-test** from a Windows workflow run. Close applications that use the scanner. Put a ruler or a page with printed text within the first 80 mm from the top and left and leave it in place. Run `Test-FSU101-Crop.cmd` in PowerShell. The script takes a full-bed preview, saves a preview selection for the RGB and monochrome alignments, and scans the matching 76.2 × 76.2 mm rectangle at 300 dpi in both modes. It writes a ZIP with the images, timings and logs. Compare a preview selection and the corresponding scan at the same physical scale because they use 150 dpi and 300 dpi.
 
+To repeat the crop you used in the dialog, pass the same position, dimensions and scan resolution. For example:
+
+```powershell
+.\Test-FSU101-Crop.cmd -LeftMm 10 -TopMm 20 -WidthMm 80 -HeightMm 60 -Dpi 600
+```
+
 To include the experimental shorter acquisition, run `Test-FSU101-Crop.cmd -ShortTravel` from the same directory. It repeats the grayscale crop using the same calibrated start position and the existing 300 dpi monochrome motion profile. It changes the controller's scan-line count to about 105 mm for this crop. The scanner still starts at the page origin and the worker checks that it returns to the home sensor before delivering the image. The scan log reports the programmed line count, acquisition time and return-home stage. Actual carriage travel must be observed on the physical unit. The normal TWAIN and SANE acquisition paths retain the established lengths.
 
 A home sensor only confirms that the carriage is parked. A cold start runs a short out-and-back lock check, reads the optical reference mark and samples the white calibration strip. Color at 300 optical dpi may also repeat a strip traverse on a warm scan to recover the page-origin counter. The log lists these steps separately from page acquisition.

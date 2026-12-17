@@ -2,7 +2,12 @@
 # Lay a tape measure along the long axis with its zero at the scan origin,
 # scale against the glass. A second tape across the glass helps measure X.
 # Keep both still for all four passes. -Standalone uses the matching sibling EXE.
-param([switch]$Standalone, [switch]$Crop, [switch]$ShortTravel)
+param(
+    [switch]$Standalone, [switch]$Crop, [switch]$ShortTravel,
+    [ValidateSet(150,200,300,400,600,1200)][int]$Dpi = 300,
+    [double]$LeftMm = 1.27, [double]$TopMm = 2.54,
+    [double]$WidthMm = 76.2, [double]$HeightMm = 76.2
+)
 if ($ShortTravel) { $Crop = $true }
 $ErrorActionPreference = 'Stop'
 $worker = Join-Path $env:WINDIR 'twain_64/FSU101Native/fsu101-scan.exe'
@@ -119,8 +124,14 @@ public static class Fsu101Geometry {
                 if (BitConverter.ToInt32(header, 0) != Magic || status != 0)
                     throw new IOException("Scanner response status " + status);
                 w = BitConverter.ToInt32(header, 8); h = BitConverter.ToInt32(header, 12);
-                if (w != (x + width) * dpi / 1200 - x * dpi / 1200 ||
-                    h != (y + height) * dpi / 1200 - y * dpi / 1200) throw new IOException("Invalid page size.");
+                int inputDpi = dpi == 400 ? 600 : dpi;
+                int expectedWidth = (x + width) * inputDpi / 1200 - x * inputDpi / 1200;
+                int expectedHeight = (y + height) * inputDpi / 1200 - y * inputDpi / 1200;
+                if (dpi == 400) {
+                    expectedWidth = expectedWidth * 2 / 3;
+                    expectedHeight = expectedHeight * 2 / 3;
+                }
+                if (w != expectedWidth || h != expectedHeight) throw new IOException("Invalid page size.");
                 data = ReadBlock(output, checked(w * h * channels), clock);
             } finally {
                 process.StandardInput.BaseStream.Close();
@@ -139,6 +150,26 @@ public static class Fsu101Geometry {
 '@
 }
 
+if ($Crop) {
+    function ConvertTo-GlassUnits([double]$value) {
+        if ([double]::IsNaN($value) -or $value -lt 0 -or $value -gt 356) {
+            throw 'Crop coordinates must be between 0 and 356 mm.'
+        }
+        return [int][Math]::Round($value * 1200 / 25.4)
+    }
+    $box = @{
+        X = ConvertTo-GlassUnits $LeftMm
+        Y = ConvertTo-GlassUnits $TopMm
+        W = ConvertTo-GlassUnits $WidthMm
+        H = ConvertTo-GlassUnits $HeightMm
+    }
+    if ($box.W -lt 16 -or $box.H -lt 16 -or $box.X + $box.W -gt 10223 -or $box.Y + $box.H -gt 16800) {
+        throw 'The selected crop must fit on the 216.4 x 355.6 mm bed.'
+    }
+    if ($ShortTravel -and ($Dpi -ne 300 -or $box.X + $box.W -gt 10200 -or $box.Y + $box.H -gt 11760)) {
+        throw 'Short travel requires 300 dpi, a right edge within 215.9 mm and a bottom edge within 248.92 mm.'
+    }
+}
 $dir = Join-Path $PSScriptRoot ("FSU101-geometry-" + (Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
 New-Item -ItemType Directory -Path $dir | Out-Null
 $report = Join-Path $dir 'geometry.txt'
@@ -146,12 +177,10 @@ $log = Join-Path $env:LOCALAPPDATA 'FSU101-last-scan.log'
 $version | Set-Content -LiteralPath $report -Encoding UTF8
 $fullPreview = @{ Name='01-preview'; Dpi=150; Color=$true; Preview=$true; X=0; Y=0; W=10223; H=16800 }
 if ($Crop) {
-    # Upper-left crop measuring 76.2 x 76.2 mm. Include ruler marks or print in this area.
-    $box = @{ X=60; Y=120; W=3600; H=3600 }
     $tests = @(
         $fullPreview
-        ($box + @{ Name='02-crop-rgb'; Dpi=300; Color=$true; Preview=$false })
-        ($box + @{ Name='03-crop-gray'; Dpi=300; Color=$false; Preview=$false })
+        ($box + @{ Name='02-crop-rgb'; Dpi=$Dpi; Color=$true; Preview=$false })
+        ($box + @{ Name='03-crop-gray'; Dpi=$Dpi; Color=$false; Preview=$false })
     )
     if ($ShortTravel) {
         $tests += ($box + @{ Name='04-crop-gray-short'; Dpi=300; Color=$false; Preview=$false; Short=$true })
@@ -180,7 +209,7 @@ try {
                 [Fsu101Geometry]::SavePreviewSelection($path, (Join-Path $dir 'preview-selection-rgb.bmp'),
                     $box.X, $box.Y, $box.W, $box.H, $false)
                 [Fsu101Geometry]::SavePreviewSelection($path, (Join-Path $dir 'preview-selection-gray-alignment.bmp'),
-                    $box.X, $box.Y, $box.W, $box.H, $true)
+                    $box.X, $box.Y, $box.W, $box.H, ($Dpi -le 300))
             }
         } catch {
             Add-Content -LiteralPath $report -Value $_.Exception.Message -Encoding UTF8

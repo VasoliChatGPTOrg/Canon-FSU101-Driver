@@ -146,7 +146,7 @@ jobs:
           Copy-Item payload/optical-test-worker.exe "$dir/fsu101-scan.exe"
           Copy-Item scripts/Test-FSU101-Geometry.ps1 $dir
           & "$dir/Test-FSU101-Geometry.ps1" -Standalone -Crop -ShortTravel
-          $output = Get-ChildItem $dir -Directory | Select-Object -First 1
+          $output = (Get-ChildItem $dir.FullName -Directory | Select-Object -First 1).FullName
           foreach ($image in @('preview-selection-rgb', 'preview-selection-gray-alignment',
                                '02-crop-rgb', '03-crop-gray', '04-crop-gray-short')) {
             if (!(Test-Path "$output/$image.bmp")) { throw "Missing crop diagnostic image $image.bmp" }
